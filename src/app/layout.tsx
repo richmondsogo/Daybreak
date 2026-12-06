@@ -35,6 +35,10 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${ibmPlexSans.variable} ${geistMono.variable} h-full antialiased scroll-smooth`}
     >
+      <head>
+        <link rel="preconnect" href="https://miro.medium.com" />
+        <link rel="dns-prefetch" href="https://miro.medium.com" />
+      </head>
       <body className="h-full overflow-hidden flex flex-col">{children}</body>
     </html>
   );

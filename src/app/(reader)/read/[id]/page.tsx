@@ -3,7 +3,8 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { getDb } from "@/db/instance";
-import { getArticleById } from "@/db/articles";
+import { getArticleForReader } from "@/db/articles";
+import { getCachedArticle, setCachedArticle } from "@/db/articleCache";
 import {
   ArticleTitle,
   ArticleSubtitle,
@@ -25,8 +26,16 @@ import { MarkReadOnView } from "./mark-read-on-view";
 export const dynamic = "force-dynamic";
 
 const getArticleForRequest = cache(async (id: number) => {
+  const cached = getCachedArticle(id);
+  if (cached) {
+    return cached;
+  }
   const db = getDb();
-  return await getArticleById(db, id);
+  const article = await getArticleForReader(db, id);
+  if (article) {
+    setCachedArticle(id, article);
+  }
+  return article;
 });
 
 const MARKDOWN_REMARK_PLUGINS = [remarkGfm];
@@ -93,14 +102,17 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
   const cleanedMarkdown = cleanArticleMarkdown(article.contentMarkdown, article.title);
 
   return (
-    <article className="mx-auto w-full max-w-[720px] py-12 px-6">
+    <article
+      key={article.id}
+      className="article-enter mx-auto w-full max-w-[720px] py-12 px-6"
+    >
       <MarkReadOnView id={article.id} isRead={article.isRead} />
       <div className="mb-8 md:hidden">
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors duration-120 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground rounded-sm"
+          className="group inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-[color,transform] duration-150 active:scale-[0.96] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground rounded-sm"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <ArrowLeft className="h-3.5 w-3.5 icon-nudge-left" />
           <UiLabel>Back</UiLabel>
         </Link>
       </div>
@@ -120,11 +132,11 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
             href={article.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center text-muted-foreground hover:text-foreground transition-colors duration-120 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground rounded-sm"
+            className="group inline-flex items-center text-muted-foreground hover:text-foreground transition-[color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground rounded-sm"
             title="Open original article"
             aria-label="Open original article"
           >
-            <ArrowUpRight className="h-3.5 w-3.5" />
+            <ArrowUpRight className="h-3.5 w-3.5 icon-nudge-up-right" />
           </a>
         </Meta>
       </header>

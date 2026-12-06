@@ -1,12 +1,14 @@
 "use client";
 
+import { useCallback, useRef } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import type { SidebarArticle } from "@/db/articles";
 import { ListItemTitle, ListItemTitleSelected, Meta, Wordmark } from "@/components/ui/typography";
 import { cn } from "@/lib/utils";
 import { articlePath } from "@/lib/routes";
 import { APP_NAME } from "@/lib/brand";
+import { useReadState } from "./read-state-context";
 
 export function Sidebar({
   articles,
@@ -16,6 +18,20 @@ export function Sidebar({
   className?: string;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { isLocallyRead, markReadLocally } = useReadState();
+  const prefetchedRef = useRef<Set<string>>(new Set());
+
+  const prefetchArticle = useCallback(
+    (href: string) => {
+      if (prefetchedRef.current.has(href)) {
+        return;
+      }
+      prefetchedRef.current.add(href);
+      router.prefetch(href);
+    },
+    [router]
+  );
 
   return (
     <aside
@@ -27,7 +43,7 @@ export function Sidebar({
       <div className="sticky top-0 z-20 flex h-14 items-center px-8 border-b bg-background shrink-0">
         <Link
           href="/"
-          className="rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground"
+          className="inline-block rounded-sm transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-80 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground"
         >
           <Wordmark>{APP_NAME}</Wordmark>
         </Link>
@@ -45,6 +61,7 @@ export function Sidebar({
         {articles.map((article) => {
           const href = articlePath(article.id);
           const isSelected = pathname === href;
+          const isRead = article.isRead || isLocallyRead(article.id);
           const TitleComponent = isSelected ? ListItemTitleSelected : ListItemTitle;
           const byline = article.publicationName || article.authorName;
 
@@ -55,13 +72,24 @@ export function Sidebar({
             >
               <Link
                 href={href}
-                className={`block mx-2 rounded-lg px-4 py-3 transition-colors duration-120 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground ${
+                prefetch={false}
+                onMouseEnter={() => prefetchArticle(href)}
+                onFocus={() => prefetchArticle(href)}
+                onClick={() => {
+                  if (!isRead) {
+                    markReadLocally(article.id);
+                  }
+                }}
+                className={`block mx-2 rounded-lg px-4 py-3 transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.985] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground ${
                   isSelected
                     ? "bg-muted/60 shadow-elevated"
                     : "hover:bg-muted/40 hover:shadow-elevated"
                 }`}
               >
-                <TitleComponent isRead={article.isRead} className="block line-clamp-2 mb-2.5">
+                <TitleComponent
+                  isRead={isRead}
+                  className="block line-clamp-2 mb-2.5 transition-colors duration-200"
+                >
                   {article.title}
                 </TitleComponent>
                 <Meta className="flex min-w-0 items-center gap-1.5">

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { markArticleRead } from "@/server/actions";
+import { useReadState } from "../../read-state-context";
 
 interface MarkReadOnViewProps {
   id: number;
@@ -9,11 +10,16 @@ interface MarkReadOnViewProps {
 }
 
 export function MarkReadOnView({ id, isRead }: MarkReadOnViewProps) {
+  const { markReadLocally } = useReadState();
+  const markedRef = useRef<number | null>(null);
+
   useEffect(() => {
-    if (!isRead) {
+    if (!isRead && markedRef.current !== id) {
+      markedRef.current = id;
+      markReadLocally(id);
       void markArticleRead(id);
     }
-  }, [id, isRead]);
+  }, [id, isRead, markReadLocally]);
 
   return null;
 }

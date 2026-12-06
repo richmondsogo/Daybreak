@@ -163,6 +163,29 @@ export async function getArticleById(db: DbClient, id: number) {
     .get();
 }
 
+export async function getArticleForReader(db: DbClient, id: number) {
+  return await db
+    .select({
+      id: articles.id,
+      title: articles.title,
+      subtitle: articles.subtitle,
+      snippet: articles.snippet,
+      authorName: articles.authorName,
+      publicationName: articles.publicationName,
+      readingTimeMinutes: articles.readingTimeMinutes,
+      url: articles.url,
+      contentMarkdown: articles.contentMarkdown,
+      isRead: articles.isRead,
+    })
+    .from(articles)
+    .where(eq(articles.id, id))
+    .get();
+}
+
+export type ReaderArticle = NonNullable<
+  Awaited<ReturnType<typeof getArticleForReader>>
+>;
+
 export async function setArticleSubtitle(
   db: DbClient,
   id: number,
