@@ -6,11 +6,12 @@
 
 ## Core Bounded Contexts
 
-### 1. Digest Ingestion (`src/ingest/`, `src/cli/`, `.github/workflows/`)
-- **Pipeline**: `ImapflowClient` → `parseDigestEmail` → `normalizeUrl` → `fetchArticleHtml` (direct fetch with Freedium mirror fallbacks) → `extractArticleContent` (JSDOM + Readability + Turndown) → `cleanArticleMarkdown` + `extractSubtitle` → `upsertArticleByUrl` + `markEmailProcessed`.
-- **Orchestration**: Runs either locally via CLI (`pnpm fetch-digests`) or 24/7 autonomously in the cloud via GitHub Actions (`.github/workflows/fetch-digests.yml`) on a twice-daily cron.
-- **Concurrency & Politeness**: `fetchDigests` processes candidate articles with bounded worker concurrency (`ARTICLE_FETCH_CONCURRENCY`, default `3` in CLI, `1` when omitted in unit tests) and a per-worker delay (`ARTICLE_FETCH_DELAY_MS`) between network fetches.
-- **Resilience**: Paywalled or incomplete direct fetches automatically fall back to configured Freedium mirrors. New Medium UI chrome leaks surface as soft warnings in `errorSummary` via `detectResidualChromeMarkers()`.
+### 1. Ingestion Pipelines (`src/ingest/`, `src/cli/`, `.github/workflows/`)
+- **Medium Digests**: `ImapflowClient` → `parseDigestEmail` → `normalizeUrl` → `fetchArticleHtml` (direct fetch with Freedium mirror fallbacks) → `extractArticleContent` (JSDOM + Readability + Turndown) → `cleanArticleMarkdown` + `extractSubtitle` → `upsertArticle` + `markEmailProcessed`.
+- **Web Sources (`src/ingest/sources/`)**: `parseFeed` (RSS 2.0 / Atom 1.0) and `parseHtmlSources` (Brutalist Report, Lite CNN, Legible News) discover articles across 13 curated sources, skip existing `"ok"` URLs (`getExistingOkArticleUrls`), convert inline HTML (`htmlFragmentToMarkdown`) or fetch full HTML (`extractArticleContent`), enforce word-count quality floors, and upsert via `upsertArticle`.
+- **Orchestration**: Runs either locally via CLI (`pnpm fetch-digests`, `pnpm fetch-sources`) or autonomously in the cloud via GitHub Actions (`.github/workflows/fetch-digests.yml`) on a twice-daily cron.
+- **Concurrency & Politeness**: Both pipelines process candidate articles with bounded worker concurrency (`ARTICLE_FETCH_CONCURRENCY`) and per-worker politeness delays (`ARTICLE_FETCH_DELAY_MS`).
+- **Resilience**: Paywalled Medium fetches automatically fall back to configured Freedium mirrors. New Medium UI chrome leaks surface as soft warnings in `errorSummary` via `detectResidualChromeMarkers()`. Web source failures are isolated per source so one dead feed never blocks the run.
 
 ### 2. Storage & Repository Layer (`src/db/`)
 - **Engine**: SQLite via `@libsql/client` (supporting both local file-based SQLite and remote Turso cloud databases) and Drizzle ORM. All repository methods are asynchronous.

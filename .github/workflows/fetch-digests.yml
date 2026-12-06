@@ -40,3 +40,10 @@ jobs:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
           LOG_LEVEL: ${{ secrets.LOG_LEVEL || 'info' }}
+
+      - name: Run web sources ingestion
+        run: pnpm fetch-sources
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          LOG_LEVEL: ${{ secrets.LOG_LEVEL || 'info' }}

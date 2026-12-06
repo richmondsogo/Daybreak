@@ -119,6 +119,7 @@ Daybreak is a calm, dense, type-driven private reader for Medium Daily Digest em
 | `pnpm check` | Runs lint, typecheck, and unit test suites sequentially. | Read-only verification pipeline. |
 | `.\scripts\verify.ps1` | Full verification gate: repository hygiene, secret checks, lint, typecheck, and tests. | Read-only test & hygiene check. |
 | `pnpm fetch-digests` | Connects to Gmail via IMAP, parses new digest emails, and stores articles in SQLite. | Idempotent upsert of articles and run logs. |
+| `pnpm fetch-sources` | Fetches articles from 13 curated RSS/Atom and static HTML web sources (`--dry-run`, `--source=id1,id2`). | Idempotent upsert; `--dry-run` is read-only. |
 | `pnpm inspect-db` | Displays database statistics, counts by fetch status, and recent additions. | Read-only query against SQLite / Turso. |
 | `pnpm purge-old-articles` | Removes articles older than 90 days (`--confirm` required to execute). | Safe dry-run by default. |
 | `pnpm backfill-subtitles` | Extracts missing subtitles for stored articles (`--apply` required to write). | Safe dry-run by default. |
