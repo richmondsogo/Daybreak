@@ -2,7 +2,7 @@ import { JSDOM } from "jsdom";
 import { Readability } from "@mozilla/readability";
 import TurndownService from "turndown";
 
-function createTurndownService(): TurndownService {
+function createBaseTurndownService(): TurndownService {
   const turndownService = new TurndownService();
 
   turndownService.addRule("superscript", {
@@ -18,6 +18,111 @@ function createTurndownService(): TurndownService {
     replacement(content) {
       const trimmed = content.trim();
       return trimmed ? `<sub>${trimmed}</sub>` : "";
+    },
+  });
+
+  return turndownService;
+}
+
+function getAlignmentMarker(cell: Element): string {
+  const align = (cell.getAttribute("align") ?? "").trim().toLowerCase();
+  const style = cell.getAttribute("style") ?? "";
+  const styleMatch = style.match(/text-align\s*:\s*(left|center|right)/i);
+  const resolved = align || styleMatch?.[1]?.toLowerCase() || "";
+
+  if (resolved === "center") return ":---:";
+  if (resolved === "right") return "---:";
+  if (resolved === "left") return ":---";
+  return "---";
+}
+
+function createTurndownService(): TurndownService {
+  const turndownService = createBaseTurndownService();
+  const cellTurndown = createBaseTurndownService();
+
+  turndownService.addRule("gfmTable", {
+    filter: "table",
+    replacement(_content, node) {
+      const tableEl = node as unknown as Element;
+      const directRows = Array.from(tableEl.querySelectorAll("tr")).filter(
+        (tr) => tr.closest("table") === tableEl
+      );
+
+      if (directRows.length === 0) {
+        return "";
+      }
+
+      const parsedRows = directRows.map((tr) => {
+        const cellEls = Array.from(tr.children).filter((child) => {
+          const tag = child.tagName.toLowerCase();
+          return tag === "th" || tag === "td";
+        });
+        const cells: string[] = [];
+        const alignments: string[] = [];
+        const hasHeaderCell = cellEls.some(
+          (cell) => cell.tagName.toLowerCase() === "th"
+        );
+
+        for (const cell of cellEls) {
+          const rawMd = cellTurndown.turndown(cell.innerHTML || "");
+          const cleanedCell = rawMd
+            .replace(/\s*\r?\n\s*/g, " ")
+            .replace(/(?<!\\)\|/g, "\\|")
+            .trim();
+          const colSpanRaw = parseInt(cell.getAttribute("colspan") ?? "1", 10);
+          const span =
+            Number.isFinite(colSpanRaw) && colSpanRaw > 1
+              ? Math.min(colSpanRaw, 10)
+              : 1;
+          const alignment = getAlignmentMarker(cell);
+
+          cells.push(cleanedCell);
+          alignments.push(alignment);
+          for (let i = 1; i < span; i++) {
+            cells.push("");
+            alignments.push(alignment);
+          }
+        }
+
+        return { cells, alignments, hasHeaderCell };
+      });
+
+      const nonEmptyRows = parsedRows.filter((r) => r.cells.length > 0);
+      if (nonEmptyRows.length === 0) {
+        return "";
+      }
+
+      if (nonEmptyRows.length === 1 && nonEmptyRows[0].cells.length <= 1) {
+        return nonEmptyRows[0].cells[0] ? `\n\n${nonEmptyRows[0].cells[0]}\n\n` : "";
+      }
+
+      const colCount = Math.max(...nonEmptyRows.map((r) => r.cells.length));
+      if (colCount === 0) {
+        return "";
+      }
+
+      const padRow = (cells: string[]) => {
+        const padded = [...cells];
+        while (padded.length < colCount) padded.push("");
+        return `| ${padded.join(" | ")} |`;
+      };
+
+      const firstRow = nonEmptyRows[0];
+      const separatorCells = Array.from(
+        { length: colCount },
+        (_, i) => firstRow.alignments[i] ?? "---"
+      );
+      const separatorLine = `| ${separatorCells.join(" | ")} |`;
+
+      if (nonEmptyRows.length === 1 && !firstRow.hasHeaderCell) {
+        const emptyHeader = `| ${Array.from({ length: colCount }, () => "").join(" | ")} |`;
+        return `\n\n${emptyHeader}\n${separatorLine}\n${padRow(firstRow.cells)}\n\n`;
+      }
+
+      const headerLine = padRow(firstRow.cells);
+      const bodyLines = nonEmptyRows.slice(1).map((r) => padRow(r.cells));
+
+      return `\n\n${[headerLine, separatorLine, ...bodyLines].join("\n")}\n\n`;
     },
   });
 

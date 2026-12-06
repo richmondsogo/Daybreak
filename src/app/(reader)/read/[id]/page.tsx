@@ -57,6 +57,12 @@ const MARKDOWN_COMPONENTS: Components = {
   img: ({ node, src, ...props }) => (
     <ArticleImage src={typeof src === "string" ? src : undefined} {...props} />
   ),
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  table: ({ node, ...props }) => (
+    <div className="article-table-wrap">
+      <table {...props} />
+    </div>
+  ),
 };
 
 function ArticleNotFound() {

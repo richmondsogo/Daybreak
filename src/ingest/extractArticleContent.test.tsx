@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { extractArticleContent } from "./extractArticleContent";
+import { renderToStaticMarkup } from "react-dom/server";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { extractArticleContent, htmlFragmentToMarkdown } from "./extractArticleContent";
+import { remarkSubSup } from "../lib/remarkSubSup";
 import { readFileSync } from "fs";
 import { join } from "path";
 
@@ -70,5 +74,62 @@ describe("extractArticleContent", () => {
     expect(result.contentMarkdown).toContain("https://example.com/assets/diagram.png");
     expect(result.contentMarkdown).not.toContain("avatar.png");
     expect(result.contentMarkdown).not.toContain("data:image/gif");
+  });
+
+  it("extracts HTML tables into GFM markdown tables and renders them cleanly", () => {
+    const html = `<!doctype html><html><body>
+      <article>
+        <h1>Benchmark Table</h1>
+        <p>Comparing runtime latency and cost across models over repeated production requests.</p>
+        <table>
+          <thead>
+            <tr>
+              <th>Model</th>
+              <th align="right">Latency (ms)</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>gpt-fast</code></td>
+              <td align="right">120</td>
+              <td>Supports A | B<sup>1</sup></td>
+            </tr>
+            <tr>
+              <td><a href="https://example.com/slow">gpt-deep</a></td>
+              <td align="right">840</td>
+              <td>Higher accuracy</td>
+            </tr>
+          </tbody>
+        </table>
+      </article>
+    </body></html>`;
+
+    const extracted = extractArticleContent(html, "https://example.com/bench");
+    const fragment = htmlFragmentToMarkdown(html, "https://example.com/bench");
+
+    expect(fragment.contentMarkdown).toContain("| --- | ---: | --- |");
+
+    for (const md of [extracted.contentMarkdown, fragment.contentMarkdown]) {
+      expect(md).toContain("| Model | Latency (ms) | Notes |");
+      expect(md).toContain("Supports A \\| B<sup>1</sup>");
+
+      const rendered = renderToStaticMarkup(
+        <ReactMarkdown remarkPlugins={[[remarkGfm, { singleTilde: false }], remarkSubSup]}>
+          {md}
+        </ReactMarkdown>
+      );
+      expect(rendered).toContain("<table>");
+      expect(rendered).toContain("<thead>");
+      expect(rendered).toContain("<tbody>");
+      expect(rendered).toContain("<sup>1</sup>");
+    }
+
+    const renderedFragment = renderToStaticMarkup(
+      <ReactMarkdown remarkPlugins={[[remarkGfm, { singleTilde: false }], remarkSubSup]}>
+        {fragment.contentMarkdown}
+      </ReactMarkdown>
+    );
+    expect(renderedFragment).toContain('style="text-align:right"');
   });
 });
