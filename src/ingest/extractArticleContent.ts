@@ -75,3 +75,48 @@ export function extractArticleContent(
     wordCount,
   };
 }
+
+export function htmlFragmentToMarkdown(
+  html: string,
+  baseUrl: string
+): { contentMarkdown: string; wordCount: number } {
+  if (!html || !html.trim()) {
+    return { contentMarkdown: "", wordCount: 0 };
+  }
+
+  const dom = new JSDOM(`<body>${html}</body>`, { url: baseUrl });
+  const document = dom.window.document;
+
+  for (const el of document.querySelectorAll("script, style, iframe, noscript")) {
+    el.remove();
+  }
+
+  for (const anchor of document.querySelectorAll("a[href]")) {
+    const href = anchor.getAttribute("href");
+    if (!href) continue;
+    try {
+      anchor.setAttribute("href", new URL(href, baseUrl).toString());
+    } catch {
+      // Leave invalid href untouched.
+    }
+  }
+
+  for (const img of document.querySelectorAll("img[src]")) {
+    const src = img.getAttribute("src");
+    if (!src) continue;
+    try {
+      img.setAttribute("src", new URL(src, baseUrl).toString());
+    } catch {
+      // Leave invalid src untouched.
+    }
+  }
+
+  const turndownService = new TurndownService();
+  const contentMarkdown = turndownService.turndown(document.body.innerHTML);
+  const wordCount = (document.body.textContent || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+
+  return { contentMarkdown, wordCount };
+}

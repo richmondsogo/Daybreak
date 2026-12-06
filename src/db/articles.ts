@@ -1,4 +1,4 @@
-import { eq, lt, and, count, desc, asc, isNull, SQL } from "drizzle-orm";
+import { eq, lt, and, count, desc, asc, isNull, inArray, SQL } from "drizzle-orm";
 import { articles } from "./schema";
 import type { DbClient } from "./client";
 
@@ -212,4 +212,29 @@ export async function listArticlesMissingSubtitle(db: DbClient) {
     .where(isNull(articles.subtitle))
     .orderBy(asc(articles.id))
     .all();
+}
+
+export async function getExistingOkArticleUrls(
+  db: DbClient,
+  urls: string[]
+): Promise<Set<string>> {
+  const result = new Set<string>();
+  if (urls.length === 0) {
+    return result;
+  }
+
+  const CHUNK_SIZE = 200;
+  for (let i = 0; i < urls.length; i += CHUNK_SIZE) {
+    const chunk = urls.slice(i, i + CHUNK_SIZE);
+    const rows = await db
+      .select({ url: articles.url })
+      .from(articles)
+      .where(and(inArray(articles.url, chunk), eq(articles.fetchStatus, "ok")))
+      .all();
+    for (const row of rows) {
+      result.add(row.url);
+    }
+  }
+
+  return result;
 }

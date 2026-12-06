@@ -1,6 +1,12 @@
-export type HttpFetchFn = (url: string) => Promise<{ html: string; httpStatus: number }>;
+export type HttpFetchResult = {
+  html: string;
+  httpStatus: number;
+  contentType?: string;
+};
 
-export async function httpFetch(url: string): Promise<{ html: string; httpStatus: number }> {
+export type HttpFetchFn = (url: string) => Promise<HttpFetchResult>;
+
+export async function httpFetch(url: string): Promise<HttpFetchResult> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 15000);
 
@@ -9,7 +15,9 @@ export async function httpFetch(url: string): Promise<{ html: string; httpStatus
       signal: controller.signal,
       headers: {
         "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          "Mozilla/5.0 (compatible; DaybreakReader/0.1; +https://daybreak-reader.vercel.app)",
+        Accept:
+          "text/html,application/xhtml+xml,application/xml,application/rss+xml,application/atom+xml;q=0.9,*/*;q=0.8",
       },
     });
 
@@ -17,6 +25,7 @@ export async function httpFetch(url: string): Promise<{ html: string; httpStatus
     return {
       html,
       httpStatus: response.status,
+      contentType: response.headers.get("content-type") ?? undefined,
     };
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
