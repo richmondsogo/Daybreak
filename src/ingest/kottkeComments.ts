@@ -1,5 +1,5 @@
-import { JSDOM } from "jsdom";
-import { htmlFragmentToMarkdown } from "./extractArticleContent";
+import * as cheerio from "cheerio";
+import TurndownService from "turndown";
 import type { HttpFetchFn } from "./httpFetch";
 
 export interface KottkeComment {
@@ -25,6 +25,26 @@ const globalForComments = globalThis as typeof globalThis & {
   __daybreakKottkeCommentsCache?: Map<string, CacheEntry>;
 };
 
+const commentTurndown = createCommentTurndownService();
+
+function createCommentTurndownService(): TurndownService {
+  const service = new TurndownService({
+    headingStyle: "atx",
+    codeBlockStyle: "fenced",
+    bulletListMarker: "-",
+  });
+
+  service.addRule("preserveSupSub", {
+    filter: (node) => node.nodeName === "SUP" || node.nodeName === "SUB",
+    replacement: (content, node) => {
+      const tag = node.nodeName.toLowerCase();
+      return content.trim() ? `<${tag}>${content}</${tag}>` : "";
+    },
+  });
+
+  return service;
+}
+
 function getCache(): Map<string, CacheEntry> {
   if (!globalForComments.__daybreakKottkeCommentsCache) {
     globalForComments.__daybreakKottkeCommentsCache = new Map();
@@ -48,45 +68,65 @@ export function isKottkeArticleUrl(url: string): boolean {
   }
 }
 
-function sanitizeHttpUrl(rawHref: string | null, baseUrl: string): string | undefined {
+function sanitizeHttpUrl(rawHref: string | undefined | null, baseUrl: string): string | undefined {
   if (!rawHref) return undefined;
   try {
-    const resolved = new URL(rawHref, baseUrl);
+    const resolved = new URL(rawHref.trim(), baseUrl);
     if (resolved.protocol === "http:" || resolved.protocol === "https:") {
       return resolved.href;
     }
   } catch {
-    // Ignore malformed via links in comment metadata.
+    // Ignore malformed links inside comment HTML.
   }
   return undefined;
 }
 
 export function parseKottkeComments(html: string, postUrl: string): KottkeComment[] {
-  const dom = new JSDOM(html, { url: postUrl });
-  const doc = dom.window.document;
-  const elements = Array.from(doc.querySelectorAll(".comment-contain"));
+  const $ = cheerio.load(html);
+  const elements = $(".comment-contain").toArray();
   const comments: KottkeComment[] = [];
 
   for (let index = 0; index < elements.length; index++) {
-    const el = elements[index];
-    const textEl = el.querySelector(".comment-text");
-    if (!textEl) continue;
+    const $el = $(elements[index]);
+    const $textEl = $el.find(".comment-text").first();
+    if ($textEl.length === 0) continue;
 
-    const { contentMarkdown } = htmlFragmentToMarkdown(textEl.innerHTML, postUrl);
-    const trimmedBody = contentMarkdown.trim();
+    $textEl.find("script, style, iframe").remove();
+
+    for (const anchor of $textEl.find("a[href]").toArray()) {
+      const $anchor = $(anchor);
+      const resolvedHref = sanitizeHttpUrl($anchor.attr("href"), postUrl);
+      if (resolvedHref) {
+        $anchor.attr("href", resolvedHref);
+      } else {
+        $anchor.removeAttr("href");
+      }
+    }
+
+    for (const img of $textEl.find("img").toArray()) {
+      const $img = $(img);
+      const resolvedSrc = sanitizeHttpUrl($img.attr("src"), postUrl);
+      if (resolvedSrc) {
+        $img.attr("src", resolvedSrc);
+      } else {
+        $img.remove();
+      }
+    }
+
+    const fragmentHtml = $textEl.html() ?? "";
+    const trimmedBody = commentTurndown.turndown(fragmentHtml).trim();
     if (!trimmedBody) continue;
 
-    const author =
-      el.querySelector(".comment-head .comment-author")?.textContent?.trim() || "Reader";
-    const repostLink = el.querySelector<HTMLAnchorElement>(".comment-head a.ch-repost-link");
-    const viaNodeText = el.querySelector(".comment-head .ch-via")?.textContent?.trim();
-    const via = repostLink?.textContent?.trim() || viaNodeText || undefined;
-    const viaUrl = sanitizeHttpUrl(repostLink?.getAttribute("href") ?? null, postUrl);
-    const publishedAt =
-      el.querySelector(".comment-head time")?.getAttribute("datetime")?.trim() || undefined;
+    const $head = $el.find(".comment-head").first();
+    const author = $head.find(".comment-author").first().text().trim() || "Reader";
+    const $repostLink = $head.find("a.ch-repost-link").first();
+    const viaNodeText = $head.find(".ch-via").first().text().trim();
+    const via = $repostLink.text().trim() || viaNodeText || undefined;
+    const viaUrl = sanitizeHttpUrl($repostLink.attr("href"), postUrl);
+    const publishedAt = $head.find("time").first().attr("datetime")?.trim() || undefined;
     const id =
-      el.getAttribute("data-comment-id")?.trim() ||
-      el.getAttribute("id")?.trim() ||
+      $el.attr("data-comment-id")?.trim() ||
+      $el.attr("id")?.trim() ||
       `comment-${index}`;
 
     comments.push({
@@ -95,7 +135,7 @@ export function parseKottkeComments(html: string, postUrl: string): KottkeCommen
       via,
       viaUrl,
       publishedAt,
-      isReply: el.classList.contains("reply-contain"),
+      isReply: $el.hasClass("reply-contain"),
       bodyMarkdown: trimmedBody,
     });
   }
@@ -127,7 +167,6 @@ export async function fetchKottkeComments(
   const cache = getCache();
   const cached = cache.get(postUrl);
   if (cached && cached.expiresAt > now) {
-    // Touch LRU order.
     cache.delete(postUrl);
     cache.set(postUrl, cached);
     return cached.comments;
