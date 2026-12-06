@@ -118,7 +118,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
       key={article.id}
       className="article-enter mx-auto w-full max-w-[720px] py-12 px-6"
     >
-      <MarkReadOnView id={article.id} isRead={article.isRead} />
+      <MarkReadOnView id={article.id} />
       <div className="mb-8 md:hidden">
         <Link
           href="/"
