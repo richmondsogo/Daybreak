@@ -1,11 +1,13 @@
 import type * as React from "react";
-import { cache } from "react";
+import { cache, Suspense } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { getDb } from "@/db/instance";
 import { getArticleForReader } from "@/db/articles";
 import { getCachedArticle, setCachedArticle } from "@/db/articleCache";
+import { isKottkeArticleUrl } from "@/ingest/kottkeComments";
+import { KottkeComments } from "@/components/kottke-comments";
 import {
   ArticleTitle,
   ArticleSubtitle,
@@ -176,6 +178,12 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
       >
         {ARTICLE_COLOPHON}
       </Meta>
+
+      {isKottkeArticleUrl(article.url) ? (
+        <Suspense fallback={null}>
+          <KottkeComments url={article.url} />
+        </Suspense>
+      ) : null}
     </article>
   );
 }
