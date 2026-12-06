@@ -10,7 +10,6 @@ Daybreak is a calm, dense, type-driven private reader for Medium Daily Digest em
 - **Hosting Tier**: Vercel Hobby (Zero hosting cost)
 - **Database**: Turso Cloud SQLite (Serverless `@libsql/client`)
 - **Ingestion**: Automated background workflow via GitHub Actions (runs twice daily at 06:00 and 18:00 UTC)
-- **Protection**: Edge single-user password gate (`APP_PASSWORD`) with an encrypted `HttpOnly` 30-day session cookie.
 
 ---
 
@@ -61,7 +60,6 @@ Daybreak is a calm, dense, type-driven private reader for Medium Daily Digest em
 3. Configure Gmail credentials in `.env`:
    - `GMAIL_USER=your_email@gmail.com`
    - `GMAIL_APP_PASSWORD=xxxx xxxx xxxx xxxx` *(generate an App Password in Google Account -> Security -> 2-Step Verification -> App passwords)*
-   - `APP_PASSWORD=your_secure_password`
 
 4. Run local digest ingestion:
    ```bash
@@ -93,8 +91,7 @@ Daybreak is a calm, dense, type-driven private reader for Medium Daily Digest em
    - Configure Environment Variables on Vercel:
      - `TURSO_DATABASE_URL`
      - `TURSO_AUTH_TOKEN`
-     - `APP_PASSWORD`
-   - Deploy. Unauthenticated traffic redirects to `/login`.
+   - Deploy.
 
 4. **Automate 24/7 Ingestion via GitHub Actions**:
    - Sync required secrets to GitHub using the helper script:
@@ -133,7 +130,7 @@ Daybreak is a calm, dense, type-driven private reader for Medium Daily Digest em
 
 ## Architectural & Design References
 
-- [`BUILD_PROTOCOL.md`](BUILD_PROTOCOL.md) — Comprehensive developer & agent protocol for adding features, bugfixes, database migrations, and deployments via `using-superpowers`.
+- [`BUILD_PROTOCOL.md`](BUILD_PROTOCOL.md) — Lean developer & agent workflow for Daybreak.
 - [`CONTEXT.md`](CONTEXT.md) — Domain model, bounded contexts, and glossary.
 - [`DESIGN.md`](DESIGN.md) — Typography roles, spacing scale, ink hierarchy, and layout rules.
 - [`docs/architecture.md`](docs/architecture.md) — Ingestion pipeline, caching, dual-mode database, and deployment architecture.
@@ -144,4 +141,4 @@ Daybreak is a calm, dense, type-driven private reader for Medium Daily Digest em
 
 ## Privacy & Security
 
-Daybreak is a personal reading tool. Fetched articles may contain copyrighted or paywalled content. When deployed to Vercel, the application is protected by an Edge Single-User Password Gate (`APP_PASSWORD`) with an encrypted HTTP-only session cookie (`daybreak_session`) to block unauthenticated public crawlers. Markdown rendering disables raw HTML to prevent script injection. Secrets are isolated to `src/lib/ingest-env.ts` and never accessible to client components or web routes.
+Daybreak is a personal reading tool. Markdown rendering disables raw HTML to prevent script injection, and ingestion secrets are isolated to `src/lib/ingest-env.ts` so they are never accessible to client components or web routes.

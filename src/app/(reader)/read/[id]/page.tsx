@@ -144,6 +144,14 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
           {cleanedMarkdown}
         </ReactMarkdown>
       </ArticleBody>
+
+      <Meta
+        as="p"
+        aria-hidden="true"
+        className="mt-12 select-none text-center text-muted-foreground/60"
+      >
+        ┼──┼──┼──┼──┼──┼──┼──┼
+      </Meta>
     </article>
   );
 }

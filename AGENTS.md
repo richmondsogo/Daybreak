@@ -1,84 +1,68 @@
-# Daybreak (`medium-reader`)
+# Daybreak Agent Instructions & Operating Agreement
 
-Private single-user app: ingests Medium Daily Digest emails via IMAP, fetches
-articles, converts to markdown, stores in SQLite (local file or Turso cloud), and serves a clean reader UI.
+Authoritative working agreement for Daybreak (`medium-reader`), a minimal personal reader collecting articles from across the web (Medium digests, RSS/Atom feeds, static HTML sites, open JSON endpoints). Read [`CONTEXT.md`](CONTEXT.md) and [`DESIGN.md`](DESIGN.md) before modifying domain logic or UI.
 
-## Build Protocol & Core References
+## Mandatory Agent Checklist
 
-Before planning or editing files, read:
-- [`BUILD_PROTOCOL.md`](BUILD_PROTOCOL.md) — Comprehensive developer & agent protocol for adding features, bugfixes, database migrations, and deployments via `using-superpowers`.
-- [`CONTEXT.md`](CONTEXT.md) — Domain model, bounded contexts, and glossary.
-- [`DESIGN.md`](DESIGN.md) — Typography, color tokens, spacing, and layout rules.
-- [`docs/agents/file-structure.md`](docs/agents/file-structure.md) — Canonical directory layout and layering rules.
-- [`docs/agents/skills.md`](docs/agents/skills.md) — Superpowers and project-local skills hierarchy.
-- [`docs/agents/mcps.md`](docs/agents/mcps.md) — MCP servers for docs lookup and live browser verification.
+**Before you start:**
+- Read [`CONTEXT.md`](CONTEXT.md) and [`DESIGN.md`](DESIGN.md) before changing domain logic or UI.
+- Restate the owner's step scope at the top of every PR body (no silent scope substitution).
+- Never touch live Turso (`TURSO_DATABASE_URL`), operational `data/medium-reader.db`, or real Gmail IMAP in tests.
 
-## Architecture
+**Before you finish:**
+- Never write commit SHAs into any active committed doc (provenance lives in git history and PR descriptions).
+- Never allow real network or IMAP calls in offline tests.
+- Write only meaningful tests for real logic or regressions (no filler/ceremony tests that waste tokens).
+- Run `pnpm check` and verify UI or route changes in a running server (`pnpm dev`) or `pnpm build`.
 
-- **Cloud Runtime (Zero-Cost Production)**:
-  Gmail (IMAP) -> GitHub Actions (twice-daily cron) -> Turso Cloud SQLite <- Next.js on Vercel (Edge Auth Gate + Server Components & Actions).
-- **Local Runtime (Self-Hosted)**:
-  Gmail (IMAP) -> local CLI (cron) -> local SQLite (WAL) <- local Next.js server (`pnpm start`).
-- One TypeScript package. No separate API layer. See `docs/architecture.md` and `docs/adr/`.
+---
 
-## Stack
+## 1. Data & Secret Safety
 
-Next.js App Router (Next.js 16), strict TypeScript, Tailwind CSS, shadcn/ui, SQLite via `@libsql/client` (dual-mode: local file or Turso cloud) + Drizzle ORM, Vitest, zod.
+- **Disposable DBs & fakes in tests:** Tests use in-memory/temp SQLite DBs and injected fake IMAP/HTTP clients — never live Turso or operational `data/medium-reader.db`.
+- **Environment boundary:** `src/app/` and `src/components/` never import `src/lib/ingest-env.ts` (ESLint-enforced). The web app reads only `DATABASE_PATH`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, and `LOG_LEVEL` from `src/lib/env.ts`.
+- **Secret hygiene:** Never log or commit `.env`, `GMAIL_APP_PASSWORD`, or `TURSO_AUTH_TOKEN`. Catch IMAP errors and re-throw sanitized messages.
+- **Private fixtures & safe rendering:** Keep `fixtures/` private (contains personal email data and full article HTML); never paste raw fixtures publicly. Render markdown with no raw HTML.
 
-## Commands
+---
 
-`pnpm dev` | `pnpm build` | `pnpm lint` | `pnpm typecheck` | `pnpm test` | `pnpm check` (lint+typecheck+test) | `.\scripts\verify.ps1` | `pnpm fetch-digests` | `pnpm inspect-db` | `pnpm db:generate` | `pnpm db:migrate-to-turso` | `gh workflow run fetch-digests.yml`
+## 2. Precedence, Hosting & Git Workflow
 
-## Conventions
+- **Precedence:** Active user prompt -> `AGENTS.md` & [`BUILD_PROTOCOL.md`](BUILD_PROTOCOL.md) -> [`CONTEXT.md`](CONTEXT.md) & [`DESIGN.md`](DESIGN.md) -> `.agents/skills/` -> defaults.
+- **Hosting:** Vercel Hobby + Turso Cloud SQLite + GitHub Actions twice-daily cron (or local SQLite WAL + CLI). Single TypeScript package, no separate API layer, no password gate.
+- **Branch protection:** Never commit directly to `main`. Work on `step/NN-<slug>` branches and merge via `--no-ff` after checks pass.
+- **Standing rule:** Never run `git push --force` or `git push -f` without stopping and asking first.
+- **Provenance:** Keep commit SHAs out of active docs, and do not write `docs/steps/` logs unless requested.
 
-- Follow the Superpowers execution loop (`using-superpowers`) before writing code: `brainstorming` -> `writing-plans` -> `test-driven-development` (`tdd`) -> `verification-before-completion` -> `finishing-a-development-branch`.
-- `src/app` = routes only. Business logic lives in `src/server` and `src/ingest`.
-- `src/ingest` is a pipeline of small pure functions with typed inputs/outputs. Network and IMAP access sit behind interfaces so they can be faked in tests.
-- Validate all external input (env, email content, fetched HTML) with zod.
-- Never log secrets. Never commit `.env`. Config comes only from `src/lib/env.ts` (web) and `src/lib/ingest-env.ts` (CLI/ingest).
-- `src/app` and `src/components` never import `ingest-env`; the web side reads only `DATABASE_PATH`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `APP_PASSWORD`, and `LOG_LEVEL`.
-- Tests are colocated as `*.test.ts` / `*.test.tsx`. Parsers are tested against files in `fixtures/`.
-- No new dependency without asking the user first and justifying it.
-- All database access goes through `src/db/*.ts` repository functions — nothing outside `src/db/` should import `@libsql/client` or `drizzle-orm` directly. All repository methods are asynchronous (`async/await`).
-- All text styling goes through `src/components/ui/typography.tsx`. No component may specify its own `font-size`/`weight`/`line-height` — enforced by tests and ESLint. If a new text role is needed, add it to `typography.tsx` first.
-- New Medium chrome variants surface as soft warnings in `fetch-digests`'s `errorSummary` output, not as silent rendering bugs. When one appears, add a rule to `cleanArticleMarkdown.ts` and a matching test case.
-- For a gnarly/uncertain regex (e.g. nested-bracket markdown matching): prototype it in a standalone throwaway script (`scratch-<name>.js`, outside the test suite) against real examples first, confirm it works, THEN move the finalized pattern into the real module and delete the scratch file before committing. Don't write a complex regex directly into production code untested.
-- PowerShell re-decodes piped output with the console code page (437), so piping Node output through `Tee-Object` or similar displays UTF-8 as mojibake (’ as ΓÇÖ). Stored data is unaffected. Set `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8` before piping, or verify with escaped output.
-- Article URLs are built with `articlePath()` from `src/lib/routes.ts`, never string-concatenated; the routing guard test enforces this. The app name comes from `src/lib/brand.ts`.
+---
 
-## Simplicity and surgical changes (IMPORTANT)
+## 3. Architecture & Extraction Invariants
 
-- No speculative flexibility, configurability, or persistence that wasn't requested.
-- Touch only what the current task requires. Don't refactor, reformat, or "improve" adjacent code while doing something else. Remove imports/variables that YOUR change made unused; don't remove pre-existing dead code unless asked.
-- If multiple reasonable interpretations of a request exist, state them and ask — don't silently pick one.
-- If a simpler approach exists than the one requested, say so before implementing the more complex version.
+- **Layer seams:** `src/app/` = routes only; `src/db/*.ts` owns all async `@libsql/client` / `drizzle-orm` access; `src/ingest/` = pure pipeline functions behind network/IMAP interfaces.
+- **Validation & helpers:** Validate external inputs (env, emails, fetched HTML/feeds) with `zod`. Build article URLs with `articlePath()` (`src/lib/routes.ts`) and read the app name from `src/lib/brand.ts`.
+- **Chrome warnings & regex prototyping:** Surface new source chrome leaks as soft warnings in `errorSummary`. Prototype gnarly regexes in a standalone scratch script against real samples, then move the tested pattern into production and delete the scratch file before committing.
+- **PowerShell UTF-8:** Set `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8` before piping Node output so UTF-8 isn't displayed as CP437 mojibake.
+- **Dependencies:** Ask and justify before adding new packages.
 
-## Working agreement (IMPORTANT)
+---
 
-- Work on exactly the step the user names. Do not start later steps.
-- Present a plan and wait for approval before editing files.
-- Every step ends with: `pnpm check` green, `.\scripts\verify.ps1` green, docs updated, a step log in `docs/steps/`, and one conventional commit.
-- If a test fails, fix the cause; never delete or weaken tests to pass.
-- If unsure, ask.
-- Define success criteria before starting multi-step work (what will be true when this is actually done, and how will it be checked), not just "make it work." State them as a brief numbered plan with a verify step per item.
-- A change is only "done" once verified against those criteria — reading your own source code back is not verification. For anything with a runtime/visual effect (a page, a style, a running command), verify by actually running it (dev server, browser tool, live command output), not by inspecting the code that should produce the effect.
-- STANDING RULE: never run `git push --force` or `git push -f` under any circumstance without stopping and asking me first, explaining exactly why a force push is needed. If a commit needs fixing, use a new commit or `git commit --amend` (only if unpushed), never a forced rewrite of pushed history.
-- `pnpm check` does not catch a missing/empty default export in a Next.js `page.tsx` or `layout.tsx` file, since plain `tsc`/`eslint` don't enforce that Next.js-specific rule. Any App Router route file must be verified by actually loading it in a running dev server or live browser, not by `pnpm check` alone.
+## 4. Design System (`DESIGN.md`)
 
-## Security
+- Preserve Daybreak's quiet, dark-mode-first (`prefers-color-scheme`) master-detail aesthetic unless asked to change it.
+- `IBM Plex Sans` for reading and UI; `Geist Mono` only for `<Wordmark>` and code blocks.
+- Route all text styling through `src/components/ui/typography.tsx` (enforced by tests). Minimal end-of-article colophon: `┼──┼──┼──┼──┼──┼──┼──┼`.
 
-Fetched articles may be paywalled content. When deployed to Vercel, the application is protected by an Edge Single-User Password Gate (`APP_PASSWORD`) with an encrypted HTTP-only session cookie (`daybreak_session`) to block unauthenticated public crawlers. Render markdown with no raw HTML.
-Files in `fixtures/` contain real personal data (email address, tracking tokens). The repo must stay private. Never paste raw fixtures into public places.
-`GMAIL_APP_PASSWORD` must never be logged, printed in error messages, or committed — errors from IMAP clients should be caught and re-thrown with a sanitized message.
+---
 
-`fixtures/html/` contains full copyrighted article text fetched for personal testing. Same rule as `fixtures/emails/`: repo stays private, never paste raw fixture content into public places.
+## 5. Verification Before Completion
 
-## Agent skills
+Run `pnpm check` (`pnpm lint && pnpm typecheck && pnpm test`), inspect `git status` and `git diff`, and verify App Router pages or UI changes against a running dev server (`pnpm dev` / browser) or `pnpm build` — `pnpm check` alone does not catch missing Next.js route exports or visual regressions.
 
-- **Skills catalog**: See `docs/agents/skills.md` (`.agents/skills/<skill-name>/SKILL.md`).
-- **Issue tracker**: Tracked via GitHub Issues (`gh` CLI). See `docs/agents/issue-tracker.md`.
-- **Triage labels**: Canonical five-role triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
-- **Domain docs**: Single-context layout (`CONTEXT.md` at root, `docs/adr/`). See `docs/agents/domain.md`.
+---
+
+## 6. Source Integration Policy
+
+Daybreak ingests articles from diverse web sources (Medium digests, RSS/Atom feeds, static HTML sites, open JSON endpoints). Integrate sources cleanly behind typed interfaces in `src/ingest/` with real offline fixtures in `fixtures/`, respect upstream rate limits, and remove unused adapter code cleanly if a source is retired.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

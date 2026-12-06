@@ -1,6 +1,6 @@
 # Daybreak — Domain Context (`CONTEXT.md`)
 
-**Daybreak** (`medium-reader`) is a private, single-user web application and ingestion CLI that fetches Medium Daily Digest emails via Gmail IMAP, extracts full article content into clean Markdown, stores articles in a local SQLite (WAL) database, and serves a distraction-free, dark-mode-first reading interface.
+**Daybreak** (`medium-reader`) is a personal web application and ingestion CLI that fetches articles from Medium Daily Digest emails and other web sources, extracts full article content into clean Markdown, stores articles in SQLite (local WAL or Turso cloud), and serves a distraction-free, dark-mode-first reading interface.
 
 ---
 
@@ -20,9 +20,8 @@
 - **Boundary**: Only `src/db/*.ts` imports `@libsql/client` or `drizzle-orm` directly. `listArticles(db, { limit })` bounds sidebar queries to `DEFAULT_SIDEBAR_ARTICLE_LIMIT` (`500`).
 
 ### 3. Reader Web UI (`src/app/`, `src/components/`, `src/server/`)
-- **Architecture**: Next.js App Router deployed on Vercel with Server Components for data reading and Server Actions (`markArticleReadAction`, `loginAction`).
-- **Access Gate**: Protected via Next.js Middleware (`src/middleware.ts`) and minimal `/login` form setting an `HttpOnly` 30-day session cookie when `APP_PASSWORD` is configured.
-- **Environment Boundary**: Web routes (`src/app/`, `src/components/`) never import `src/lib/ingest-env.ts` (enforced by ESLint). They read only `DATABASE_PATH`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `APP_PASSWORD`, and `LOG_LEVEL` from `src/lib/env.ts`.
+- **Architecture**: Next.js App Router deployed on Vercel with Server Components for data reading and Server Actions (`markArticleReadAction`).
+- **Environment Boundary**: Web routes (`src/app/`, `src/components/`) never import `src/lib/ingest-env.ts` (enforced by ESLint). They read only `DATABASE_PATH`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, and `LOG_LEVEL` from `src/lib/env.ts`.
 - **Design System**: Strict typography gate (`src/components/ui/typography.tsx`), `IBM Plex Sans` + `Geist Mono` (`<Wordmark>` and code blocks), OS-driven `prefers-color-scheme`, viewport-locked master-detail layout (`ReaderShell`), and zero pagination/filter buttons.
 
 ---
