@@ -8,6 +8,7 @@ import { getArticleForReader } from "@/db/articles";
 import { getCachedArticle, setCachedArticle } from "@/db/articleCache";
 import { isKottkeArticleUrl } from "@/ingest/kottkeComments";
 import { KottkeComments } from "@/components/kottke-comments";
+import { NotFoundIllustration } from "@/components/not-found-illustration";
 import {
   ArticleTitle,
   ArticleSubtitle,
@@ -71,6 +72,7 @@ function ArticleNotFound() {
   return (
     <div className="flex h-full items-center justify-center p-8 text-center">
       <div className="max-w-md">
+        <NotFoundIllustration className="mx-auto mb-6 max-w-[260px]" />
         <SectionLabel as="h2" className="block mb-2.5 text-foreground">
           Article not found
         </SectionLabel>
