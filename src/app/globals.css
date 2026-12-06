@@ -357,3 +357,23 @@ article sub {
 .comment-prose sub {
   bottom: -0.25em;
 }
+
+@keyframes not-found-page-drift {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.not-found-page-drift {
+  animation: not-found-page-drift 5.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .not-found-page-drift {
+    animation: none;
+  }
+}
