@@ -1,3 +1,4 @@
+import type * as React from "react";
 import { cache } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -18,6 +19,7 @@ import {
 } from "@/components/ui/typography";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { remarkSubSup } from "@/lib/remarkSubSup";
 import { ArticleImage } from "@/components/article-image";
 import { cleanArticleMarkdown } from "@/lib/cleanArticleMarkdown";
 import { getDisplaySubtitle } from "@/lib/getDisplaySubtitle";
@@ -38,7 +40,9 @@ const getArticleForRequest = cache(async (id: number) => {
   return article;
 });
 
-const MARKDOWN_REMARK_PLUGINS = [remarkGfm];
+const MARKDOWN_REMARK_PLUGINS: NonNullable<
+  React.ComponentProps<typeof ReactMarkdown>["remarkPlugins"]
+> = [[remarkGfm, { singleTilde: false }], remarkSubSup];
 
 const ARTICLE_COLOPHON = `${"┼──".repeat(48)}┼`;
 

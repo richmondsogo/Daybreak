@@ -48,4 +48,18 @@ describe("rewriteImageUrl", () => {
     expect(rewriteImageUrl("/images/avatar.png")).toBe("/images/avatar.png");
     expect(rewriteImageUrl("")).toBe("");
   });
+
+  it("normalizes protocol-relative URLs, Freedium mirror URLs, and tiny blur placeholders", () => {
+    expect(
+      rewriteImageUrl("//cdn.example.com/images/photo.png")
+    ).toBe("https://cdn.example.com/images/photo.png");
+
+    expect(
+      rewriteImageUrl("https://freedium-mirror.cfd/img/medium/700/1*abc123.png")
+    ).toBe("https://miro.medium.com/v2/resize:fit:1400/1*abc123.png");
+
+    expect(
+      rewriteImageUrl("https://miro.medium.com/v2/resize:fit:60/1*abc123.png")
+    ).toBe("https://miro.medium.com/v2/resize:fit:1400/1*abc123.png");
+  });
 });

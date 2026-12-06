@@ -39,21 +39,21 @@ export function sanitizeAlt(alt?: string): string | undefined {
 export function ImageFallback({ alt }: { alt?: string }) {
   const displayAlt = sanitizeAlt(alt);
   return (
-    <div
+    <span
       role="img"
       aria-label={displayAlt ? `Image unavailable: ${displayAlt}` : "Image unavailable"}
       className="my-6 flex flex-col items-center justify-center gap-1 rounded-md border border-border/60 bg-muted/20 px-4 py-6 text-center"
     >
-      <div className="flex items-center gap-1.5 text-muted-foreground">
+      <span className="flex items-center gap-1.5 text-muted-foreground">
         <ImageOff className="h-4 w-4 shrink-0" aria-hidden="true" />
         <Meta as="span">Image unavailable</Meta>
-      </div>
+      </span>
       {displayAlt ? (
         <Meta as="span" className="max-w-[480px] text-muted-foreground/75 line-clamp-2">
           {displayAlt}
         </Meta>
       ) : null}
-    </div>
+    </span>
   );
 }
 
@@ -69,7 +69,7 @@ function ResilientImage({
 } & React.ImgHTMLAttributes<HTMLImageElement>) {
   const [retryCount, setRetryCount] = React.useState(0);
   const [hasFailed, setHasFailed] = React.useState(false);
-  const [isLoaded, setIsLoaded] = React.useState(false);
+  const [isTrackingPixel, setIsTrackingPixel] = React.useState(false);
   const imgRef = React.useRef<HTMLImageElement | null>(null);
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const handledAttemptRef = React.useRef<number>(-1);
@@ -82,7 +82,6 @@ function ResilientImage({
 
     const delay = getNextRetryDelay(retryCount, MAX_IMAGE_RETRIES);
     if (delay !== null) {
-      setIsLoaded(false);
       if (timerRef.current) {
         clearTimeout(timerRef.current);
       }
@@ -97,10 +96,10 @@ function ResilientImage({
   React.useEffect(() => {
     const img = imgRef.current;
     if (img && img.complete) {
-      if (img.naturalWidth > 0) {
-        setIsLoaded(true);
-      } else {
+      if (img.naturalWidth === 0) {
         handleError();
+      } else if (img.naturalWidth === 1 && img.naturalHeight === 1) {
+        setIsTrackingPixel(true);
       }
     }
 
@@ -112,6 +111,10 @@ function ResilientImage({
       handledAttemptRef.current = -1;
     };
   }, [retryCount, handleError]);
+
+  if (isTrackingPixel) {
+    return null;
+  }
 
   if (hasFailed) {
     return <ImageFallback alt={alt} />;
@@ -126,13 +129,15 @@ function ResilientImage({
       alt={alt ?? ""}
       loading="lazy"
       decoding="async"
-      onLoad={() => setIsLoaded(true)}
+      referrerPolicy="no-referrer"
+      onLoad={(event) => {
+        const target = event.currentTarget;
+        if (target.naturalWidth === 1 && target.naturalHeight === 1) {
+          setIsTrackingPixel(true);
+        }
+      }}
       onError={handleError}
-      className={cn(
-        "rounded-md max-w-full h-auto my-6 transition-opacity duration-200 ease-out motion-reduce:transition-none",
-        isLoaded ? "opacity-100" : "opacity-0",
-        className
-      )}
+      className={cn("rounded-md max-w-full h-auto my-6 block mx-auto", className)}
       {...props}
     />
   );

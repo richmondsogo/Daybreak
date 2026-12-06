@@ -46,4 +46,29 @@ describe("extractArticleContent", () => {
     expect(result.contentMarkdown).toContain("This is the real article body");
     expect(result.contentMarkdown).not.toMatch(/Freedium/i);
   });
+
+  it("promotes <picture>/<source srcset> and data-src lazy images and preserves <sup>/<sub>", () => {
+    const html = `<!doctype html><html><body>
+      <article>
+        <h1>Science &amp; Images</h1>
+        <img data-testid="authorPhoto" src="https://miro.medium.com/v2/resize:fill:64:64/avatar.png" alt="Author" />
+        <p>Water is H<sub>2</sub>O and energy is mc<sup>2</sup> with enough surrounding prose to pass readability heuristics cleanly across multiple sentences.</p>
+        <picture>
+          <source srcset="https://miro.medium.com/v2/resize:fit:640/format:webp/1*hero.png 640w, https://miro.medium.com/v2/resize:fit:1400/format:webp/1*hero.png 1400w" type="image/webp" />
+          <source data-testid="og" srcset="https://miro.medium.com/v2/resize:fit:640/1*hero.png 640w, https://miro.medium.com/v2/resize:fit:1400/1*hero.png 1400w" />
+          <img alt="Hero" width="700" height="400" />
+        </picture>
+        <p>Another paragraph explaining the architecture diagram shown below in full detail so Readability keeps all figures.</p>
+        <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-src="/assets/diagram.png" alt="Diagram" />
+      </article>
+    </body></html>`;
+
+    const result = extractArticleContent(html, "https://example.com/posts/science");
+    expect(result.contentMarkdown).toContain("H<sub>2</sub>O");
+    expect(result.contentMarkdown).toContain("mc<sup>2</sup>");
+    expect(result.contentMarkdown).toContain("https://miro.medium.com/v2/resize:fit:1400/1*hero.png");
+    expect(result.contentMarkdown).toContain("https://example.com/assets/diagram.png");
+    expect(result.contentMarkdown).not.toContain("avatar.png");
+    expect(result.contentMarkdown).not.toContain("data:image/gif");
+  });
 });
