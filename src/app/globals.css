@@ -215,3 +215,66 @@ article sup {
 article sub {
   bottom: -0.22em;
 }
+
+.article-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 2rem 0;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.article-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.article-table-wrap thead th {
+  font-weight: 600;
+  color: var(--foreground);
+  border-bottom: 1px solid var(--border);
+  padding: 0.625rem 0.75rem;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.article-table-wrap tbody td {
+  color: var(--foreground);
+  border-bottom: 1px solid color-mix(in oklch, var(--border) 55%, transparent);
+  padding: 0.625rem 0.75rem;
+  vertical-align: top;
+}
+
+.article-table-wrap tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.article-table-wrap tbody tr {
+  transition: background-color 120ms ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .article-table-wrap tbody tr:hover {
+    background-color: color-mix(in oklch, var(--muted) 35%, transparent);
+  }
+}
+
+.article-table-wrap th:first-child,
+.article-table-wrap td:first-child {
+  padding-left: 0;
+}
+
+.article-table-wrap th:last-child,
+.article-table-wrap td:last-child {
+  padding-right: 0;
+}
+
+.article-table-wrap td code,
+.article-table-wrap th code {
+  font-size: 0.8125rem;
+}
