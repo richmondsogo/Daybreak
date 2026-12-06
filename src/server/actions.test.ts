@@ -1,9 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("next/cache", () => ({
-  revalidatePath: vi.fn(),
-}));
-
 vi.mock("@/db/instance", () => ({
   getDb: vi.fn(() => ({})),
 }));
@@ -12,8 +8,12 @@ vi.mock("@/db/articles", () => ({
   setArticleRead: vi.fn().mockResolvedValue({}),
 }));
 
-import { revalidatePath } from "next/cache";
+vi.mock("@/db/articleCache", () => ({
+  markCachedArticleRead: vi.fn(),
+}));
+
 import { setArticleRead } from "@/db/articles";
+import { markCachedArticleRead } from "@/db/articleCache";
 import { markArticleRead } from "./actions";
 
 describe("server/actions", () => {
@@ -22,11 +22,11 @@ describe("server/actions", () => {
   });
 
   describe("markArticleRead", () => {
-    it("calls setArticleRead and revalidates layout cache", async () => {
+    it("updates the article read status and in-memory reader cache", async () => {
       await markArticleRead(42);
 
       expect(setArticleRead).toHaveBeenCalledWith(expect.anything(), 42, true);
-      expect(revalidatePath).toHaveBeenCalledWith("/", "layout");
+      expect(markCachedArticleRead).toHaveBeenCalledWith(42);
     });
 
     it("throws if id is invalid", async () => {

@@ -69,6 +69,7 @@ function ResilientImage({
 } & React.ImgHTMLAttributes<HTMLImageElement>) {
   const [retryCount, setRetryCount] = React.useState(0);
   const [hasFailed, setHasFailed] = React.useState(false);
+  const [isLoaded, setIsLoaded] = React.useState(false);
   const imgRef = React.useRef<HTMLImageElement | null>(null);
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const handledAttemptRef = React.useRef<number>(-1);
@@ -81,6 +82,7 @@ function ResilientImage({
 
     const delay = getNextRetryDelay(retryCount, MAX_IMAGE_RETRIES);
     if (delay !== null) {
+      setIsLoaded(false);
       if (timerRef.current) {
         clearTimeout(timerRef.current);
       }
@@ -94,8 +96,12 @@ function ResilientImage({
 
   React.useEffect(() => {
     const img = imgRef.current;
-    if (img && img.complete && img.naturalWidth === 0) {
-      handleError();
+    if (img && img.complete) {
+      if (img.naturalWidth > 0) {
+        setIsLoaded(true);
+      } else {
+        handleError();
+      }
     }
 
     return () => {
@@ -119,8 +125,14 @@ function ResilientImage({
       src={rewrittenSrc}
       alt={alt ?? ""}
       loading="lazy"
+      decoding="async"
+      onLoad={() => setIsLoaded(true)}
       onError={handleError}
-      className={cn("rounded-md max-w-full h-auto my-6", className)}
+      className={cn(
+        "rounded-md max-w-full h-auto my-6 transition-opacity duration-200 ease-out motion-reduce:transition-none",
+        isLoaded ? "opacity-100" : "opacity-0",
+        className
+      )}
       {...props}
     />
   );
