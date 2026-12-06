@@ -193,3 +193,19 @@
     transform: none;
   }
 }
+
+article sup,
+article sub {
+  font-size: 0.72em;
+  line-height: 0;
+  position: relative;
+  vertical-align: baseline;
+}
+
+article sup {
+  top: -0.45em;
+}
+
+article sub {
+  bottom: -0.22em;
+}

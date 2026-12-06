@@ -1,32 +1,39 @@
 /**
- * Rewrites broken Medium image URLs sourced from Freedium mirrors to the working
- * miro.medium.com CDN endpoint.
+ * Normalizes and repairs extracted image URLs before rendering.
  *
- * Freedium mirrors rewrite Medium CDN images to relative paths like:
- * - /img/medium/700/<hash>
- * - /img/700/<hash>
- *
- * When resolved against medium.com, these become:
- * - https://medium.com/img/medium/700/<hash>
- * - https://medium.com/img/700/<hash>
- *
- * Medium blocks direct hotlinking to medium.com/img/* (returning 403 Forbidden / 404).
- * However, the underlying hash maps directly to Medium's public CDN:
- * https://miro.medium.com/v2/resize:fit:1400/<hash>
- *
- * Any URL not matching the medium.com/img/* pattern (such as already valid
- * miro.medium.com CDN URLs or external image URLs) is returned unmodified.
+ * Handles:
+ * - Whitespace trimming
+ * - Protocol-relative URLs (//cdn.example.com/img.png -> https://cdn.example.com/img.png)
+ * - Freedium & Medium mirror paths (/img/medium/700/<hash>, /img/700/<hash>) -> miro.medium.com CDN
+ * - Tiny Medium blur placeholders (resize:fit:60/<hash>) -> resize:fit:1400/<hash>
  */
 export function rewriteImageUrl(url: string): string {
   if (!url) {
     return url;
   }
 
-  const match = url.match(/^https?:\/\/medium\.com\/img\/(?:medium\/)?\d+\/(.+)$/);
-  if (match) {
-    const hash = match[1];
-    return `https://miro.medium.com/v2/resize:fit:1400/${hash}`;
+  let normalized = url.trim();
+  if (!normalized) {
+    return "";
   }
 
-  return url;
+  if (normalized.startsWith("//")) {
+    normalized = `https:${normalized}`;
+  }
+
+  const mirrorMatch = normalized.match(
+    /^https?:\/\/(?:(?:[a-z0-9-]+\.)?medium\.com|freedium-mirror\.cfd|freedium\.cfd)\/img\/(?:medium\/)?\d+\/(.+)$/i
+  );
+  if (mirrorMatch) {
+    return `https://miro.medium.com/v2/resize:fit:1400/${mirrorMatch[1]}`;
+  }
+
+  const tinyPlaceholderMatch = normalized.match(
+    /^https?:\/\/miro\.medium\.com\/v2\/resize:fit:(\d+)\/(.+)$/i
+  );
+  if (tinyPlaceholderMatch && parseInt(tinyPlaceholderMatch[1], 10) <= 100) {
+    return `https://miro.medium.com/v2/resize:fit:1400/${tinyPlaceholderMatch[2]}`;
+  }
+
+  return normalized;
 }
