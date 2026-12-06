@@ -16,8 +16,7 @@ $secretKeys = @(
   "GMAIL_USER",
   "GMAIL_APP_PASSWORD",
   "TURSO_DATABASE_URL",
-  "TURSO_AUTH_TOKEN",
-  "APP_PASSWORD"
+  "TURSO_AUTH_TOKEN"
 )
 
 $envMap = @{}

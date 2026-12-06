@@ -31,6 +31,8 @@ const getArticleForRequest = cache(async (id: number) => {
 
 const MARKDOWN_REMARK_PLUGINS = [remarkGfm];
 
+const ARTICLE_COLOPHON = `${"┼──".repeat(48)}┼`;
+
 const MARKDOWN_COMPONENTS: Components = {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   h2: ({ node, ...props }) => <ArticleHeading2 {...props} />,
@@ -144,6 +146,14 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
           {cleanedMarkdown}
         </ReactMarkdown>
       </ArticleBody>
+
+      <Meta
+        as="p"
+        aria-hidden="true"
+        className="mt-12 w-full overflow-hidden whitespace-nowrap select-none text-muted-foreground/60"
+      >
+        {ARTICLE_COLOPHON}
+      </Meta>
     </article>
   );
 }

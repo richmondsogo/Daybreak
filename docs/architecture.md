@@ -1,6 +1,6 @@
 # Architecture Overview
 
-Daybreak (`medium-reader`) is a private, single-user reading application. It ingests Medium Daily Digest emails via the Internet Message Access Protocol (IMAP). A digest email is a daily summary email sent by Medium that highlights recommended articles. The system fetches article content, cleans and converts HTML into markdown, and stores records in an asynchronous SQLite database (supporting both local file-based SQLite and remote Turso cloud persistence). It serves articles through a Next.js App Router reading interface with an Edge single-user password gate. The design intentionally omits a separate REST or GraphQL API layer (see ADR 0001, ADR 0003, and ADR 0011).
+Daybreak (`medium-reader`) is a personal reading application. It ingests Medium Daily Digest emails via the Internet Message Access Protocol (IMAP) and extracts web articles, cleans and converts HTML into markdown, and stores records in an asynchronous SQLite database (supporting both local file-based SQLite and remote Turso cloud persistence). It serves articles through a Next.js App Router reading interface. The design intentionally omits a separate REST or GraphQL API layer (see ADR 0001, ADR 0003, and ADR 0011).
 
 ## System Diagram
 
@@ -30,8 +30,6 @@ Daybreak (`medium-reader`) is a private, single-user reading application. It ing
                                   | (queries & mutations)
 +---------------------------------+---------------------------------+
 | Next.js App Router (Dynamic SSR via src/app)                      |
-|  - Edge Auth Middleware (src/middleware.ts & Web Crypto API)      |
-|  - Single-User Password Gate (/login & 30-day session cookie)     |
 |  - Single Cached DB Connection (globalThis.__mediumReaderDb)      |
 |  - React Server Components (direct async DB reads)                |
 |  - Server Actions (direct async DB writes / status updates)       |
@@ -98,10 +96,10 @@ Data persistence is powered by `@libsql/client` and Drizzle ORM (see ADR 0002 an
 
 The application enforces a strict security boundary to protect sensitive credentials (see ADR 0010 and ADR 0011):
 
-- **Web Runtime Schema (`src/lib/env.ts`)**: Validates only `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `APP_PASSWORD`, `DATABASE_PATH`, and `LOG_LEVEL`. The web reader process never loads mail credentials or proxy configurations.
+- **Web Runtime Schema (`src/lib/env.ts`)**: Validates only `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `DATABASE_PATH`, and `LOG_LEVEL`. The web reader process never loads mail credentials or proxy configurations.
 - **Ingest Runtime Schema (`src/lib/ingest-env.ts`)**: Extends the base schema with `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `FREEDIUM_BASE_URLS`, `ARTICLE_FETCH_DELAY_MS`, and `INGEST_LOOKBACK_DAYS`.
 - **Lint Boundary Enforcement**: ESLint enforces a `no-restricted-imports` rule preventing `src/app/**` and `src/components/**` from importing `ingest-env`.
-- **Edge Auth Protection**: When `APP_PASSWORD` is configured, Next.js Edge Middleware (`src/middleware.ts`) protects all routes except `/login` and static assets. Session state is authenticated using the Web Crypto API (`crypto.subtle.digest`) and stored in an `HttpOnly`, `SameSite=Lax` 30-day cookie (`daybreak_session`). Markdown rendering disables raw HTML to prevent script injection.
+- **Safe Rendering**: Markdown rendering disables raw HTML to prevent script injection.
 
 ### 6. Web Application and Dynamic Rendering (`src/app`)
 
@@ -110,7 +108,6 @@ The reader runs on the Next.js App Router without intermediate API endpoints (se
 - **Route Structure**:
   - `/`: Main two-pane layout showing the article sidebar and reading pane.
   - `/read/[id]`: Article reading view. Article URLs are generated using the `articlePath()` helper from `src/lib/routes.ts`.
-  - `/login`: Minimal single-user password authentication view.
   - `/style-guide`: Design token typography reference for development.
 - **Dynamic Rendering**: Reader routes enforce `export const dynamic = "force-dynamic"` (see ADR 0010). Server Components query SQLite directly on each request. Newly ingested articles and read-state mutations appear immediately in the sidebar without rebuilding the application.
 - **Branding and Typography**: The application brand name is `Daybreak` from `src/lib/brand.ts`. All textual styling uses centralized semantic components from `src/components/ui/typography.tsx`.
@@ -122,7 +119,7 @@ The reader runs on the Next.js App Router without intermediate API endpoints (se
 Daybreak supports two production runtime models:
 
 ### Model A: Zero-Cost Cloud Deployment (Vercel + Turso + GitHub Actions)
-1. **Web App on Vercel**: Hosted on Vercel's free Hobby plan with custom domain [https://daybreak-reader.vercel.app](https://daybreak-reader.vercel.app). Environment variables configured: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `APP_PASSWORD`.
+1. **Web App on Vercel**: Hosted on Vercel's free Hobby plan with custom domain [https://daybreak-reader.vercel.app](https://daybreak-reader.vercel.app). Environment variables configured: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`.
 2. **Database on Turso**: Serverless SQLite cloud database with high availability, daily retention, and zero maintenance.
 3. **Automated Background Ingestion**: GitHub Actions workflow (`.github/workflows/fetch-digests.yml`) runs twice daily (06:00 and 18:00 UTC) with zero hosting costs, connecting directly to Gmail IMAP and Turso.
 

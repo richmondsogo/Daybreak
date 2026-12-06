@@ -32,7 +32,7 @@ Project-local skills live in `.agents/skills/<skill-name>/SKILL.md`. Every skill
 | :--- | :--- | :--- |
 | **`daybreak-design-skill`** | `.agents/skills/daybreak-design-skill/SKILL.md` | Creating or modifying any UI component, typography role, spacing, color token, or layout in Daybreak. |
 | **`security-audit`** | `.agents/skills/security-audit/SKILL.md` | Auditing ingestion parsers, URL sanitization, Markdown rendering, IMAP/env secret boundaries, or dependencies. |
-| **`browser-verification`** | `.agents/skills/browser-verification/SKILL.md` | Verifying `/`, `/read/[id]`, `/login`, and `/style-guide` in a real browser via Chrome DevTools or Playwright MCP across dark/light themes. |
+| **`browser-verification`** | `.agents/skills/browser-verification/SKILL.md` | Verifying `/`, `/read/[id]`, and `/style-guide` in a real browser via Chrome DevTools or Playwright MCP across dark/light themes. |
 | **`tdd`** | `.agents/skills/tdd/SKILL.md` | Writing failing unit/integration tests before implementing features or bug fixes. |
 | **`code-review`** | `.agents/skills/code-review/SKILL.md` | Reviewing a branch or step diff against Daybreak standards and spec requirements. |
 | **`diagnosing-bugs`** | `.agents/skills/diagnosing-bugs/SKILL.md` | Investigating extraction regressions, Medium chrome leaks, or performance bottlenecks. |
