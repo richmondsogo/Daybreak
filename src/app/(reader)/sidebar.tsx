@@ -61,7 +61,7 @@ export function Sidebar({
         {articles.map((article) => {
           const href = articlePath(article.id);
           const isSelected = pathname === href;
-          const isRead = article.isRead || isLocallyRead(article.id);
+          const isRead = isLocallyRead(article.id);
           const TitleComponent = isSelected ? ListItemTitleSelected : ListItemTitle;
           const byline = article.publicationName || article.authorName;
 
