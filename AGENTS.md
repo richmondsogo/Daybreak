@@ -30,7 +30,7 @@ Authoritative working agreement for Daybreak (`medium-reader`), a minimal person
 
 - **Precedence:** Active user prompt -> `AGENTS.md` & [`BUILD_PROTOCOL.md`](BUILD_PROTOCOL.md) -> [`CONTEXT.md`](CONTEXT.md) & [`DESIGN.md`](DESIGN.md) -> `.agents/skills/` -> defaults.
 - **Hosting:** Vercel Hobby + Turso Cloud SQLite + GitHub Actions twice-daily cron (or local SQLite WAL + CLI). Single TypeScript package, no separate API layer, no password gate.
-- **Branch protection:** Never commit directly to `main`. Work on `step/NN-<slug>` branches and merge via `--no-ff` after checks pass.
+- **Branch protection:** Never commit directly to `main`. Work on `step/NN-<slug>` branches, merge via `--no-ff` after checks pass, and delete merged branches locally (and on `origin` if pushed).
 - **Standing rule:** Never run `git push --force` or `git push -f` without stopping and asking first.
 - **Provenance:** Keep commit SHAs out of active docs, and do not write `docs/steps/` logs unless requested.
 
