@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Sans, Geist_Mono } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 import { APP_NAME } from "@/lib/brand";
 import "./globals.css";
 
@@ -39,7 +40,10 @@ export default function RootLayout({
         <link rel="preconnect" href="https://miro.medium.com" />
         <link rel="dns-prefetch" href="https://miro.medium.com" />
       </head>
-      <body className="h-full overflow-hidden flex flex-col">{children}</body>
+      <body className="h-full overflow-hidden flex flex-col">
+        {children}
+        <Analytics />
+      </body>
     </html>
   );
 }

@@ -139,10 +139,16 @@
   html {
     @apply font-sans;
   }
-  ::selection {
-    background-color: var(--selection);
-    color: var(--selection-foreground);
-  }
+}
+
+::selection {
+  background-color: #5c6bff;
+  color: #ffffff;
+}
+
+::-moz-selection {
+  background-color: #5c6bff;
+  color: #ffffff;
 }
 
 @keyframes article-enter {
