@@ -1,20 +1,29 @@
 import { describe, expect, it } from "vitest";
 import {
   parseBrutalistReport,
-  parseLegibleNews,
   parseLiteCnn,
 } from "./parseHtmlSources";
 import type { SourceDefinition } from "./types";
 
 describe("sources/parseHtmlSources", () => {
-  it("parses Brutalist Report while skipping comment links and hiring posts", () => {
+  it("parses Brutalist Report round-robin across sections while skipping comments, hiring, Ask HN, and bare GitHub repos", () => {
     const html = `
       <html><body>
         <h3>Hacker News</h3>
         <ul>
           <li><a href="https://example.com/bears">Robotic Dog Scares Off Bears</a> <a href="https://news.ycombinator.com/item?id=1">[hn]</a></li>
           <li><a href="https://artie.com/careers">Artie (YC S23) Is Hiring Senior Engineers</a> <a href="https://news.ycombinator.com/item?id=2">[hn]</a></li>
-          <li><a href="https://www.youtube.com/watch?v=xyz">Video Demo</a></li>
+          <li><a href="https://github.com/apple/ml-simplefold">Simplefold2 Repo</a> <a href="https://news.ycombinator.com/item?id=3">[hn]</a></li>
+          <li><a href="https://example.com/ask">Ask HN: Where is AI productivity?</a></li>
+          <li><a href="https://example.com/second-hn">Second HN Story Worth Reading</a></li>
+        </ul>
+        <h3>ArsTechnica</h3>
+        <ul>
+          <li><a href="https://arstechnica.com/space/mars-odyssey">NASA Mars Odyssey Ends Mission</a></li>
+        </ul>
+        <h3>The Register</h3>
+        <ul>
+          <li><a href="https://www.theregister.com/offbeat/aptio">Famous Dutch Town of Aptio Setup Utility</a></li>
         </ul>
       </body></html>`;
 
@@ -24,16 +33,16 @@ describe("sources/parseHtmlSources", () => {
       url: "https://brutalist.report/",
       kind: "brutalist",
       contentMode: "fetch",
-      maxItems: 6,
+      maxItems: 4,
     };
 
     const items = parseBrutalistReport(html, source);
-    expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({
-      url: "https://example.com/bears",
-      title: "Robotic Dog Scares Off Bears",
-      sourceName: "Brutalist Report",
-    });
+    expect(items.map((i) => i.url)).toEqual([
+      "https://example.com/bears",
+      "https://arstechnica.com/space/mars-odyssey",
+      "https://www.theregister.com/offbeat/aptio",
+      "https://example.com/second-hn",
+    ]);
   });
 
   it("parses Lite CNN and resolves relative article links", () => {
@@ -57,37 +66,5 @@ describe("sources/parseHtmlSources", () => {
       "https://lite.cnn.com/2026/12/06/politics/senator-retires",
       "https://lite.cnn.com/2026/12/06/weather/storm",
     ]);
-  });
-
-  it("parses Legible News into a single date-keyed inline digest", () => {
-    const html = `
-      <html>
-        <head><title>December 5, 2026 • Legible News</title></head>
-        <body>
-          <h2>December 5, 2026</h2>
-          <article>
-            <h3>Science</h3>
-            <p>Researchers reported new findings today across multiple observatories.</p>
-          </article>
-        </body>
-      </html>`;
-
-    const source: SourceDefinition = {
-      id: "legible-news",
-      name: "Legible News",
-      url: "https://legiblenews.com/",
-      kind: "legible-news",
-      contentMode: "inline",
-      maxItems: 1,
-    };
-
-    const items = parseLegibleNews(html, source);
-    expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({
-      url: "https://legiblenews.com/daily/2026-12-05",
-      title: "Legible News — December 5, 2026",
-      contentMode: "inline",
-    });
-    expect(items[0].inlineHtml).toContain("Researchers reported new findings");
   });
 });

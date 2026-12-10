@@ -1,4 +1,4 @@
-import { assessCompleteness } from "./completeness";
+import { assessCompleteness, isBlockedOrErrorPage } from "./completeness";
 import type { HttpFetchFn } from "./httpFetch";
 import type { FetchAttemptResult } from "./types";
 
@@ -19,6 +19,27 @@ export async function fetchArticleHtml(
   const attempt = async (targetUrl: string, via: "direct" | "freedium-mirror" | "freedium") => {
     try {
       const { html, httpStatus } = await deps.httpFetch(targetUrl);
+
+      if (httpStatus < 200 || httpStatus >= 300) {
+        allAttempts.push({
+          via,
+          outcome: "error",
+          httpStatus,
+          error: `HTTP ${httpStatus}`,
+        });
+        return { success: false };
+      }
+
+      if (isBlockedOrErrorPage(html)) {
+        allAttempts.push({
+          via,
+          outcome: "error",
+          httpStatus,
+          error: "Blocked or error page",
+        });
+        return { success: false };
+      }
+
       const completeness = assessCompleteness(html);
       const result: FetchAttemptResult = { html, via, httpStatus };
 

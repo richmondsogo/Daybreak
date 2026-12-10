@@ -12,7 +12,6 @@ describe("ingest env configuration", () => {
     expect(config.LOG_LEVEL).toBe("info");
     expect(config.FREEDIUM_BASE_URLS).toEqual([
       "https://freedium-mirror.cfd",
-      "https://freedium.cfd",
     ]);
     expect(config.ARTICLE_FETCH_DELAY_MS).toBe(1500);
     expect(config.ARTICLE_FETCH_CONCURRENCY).toBe(3);
