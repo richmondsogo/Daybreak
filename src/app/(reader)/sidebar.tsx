@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { SidebarArticle } from "@/db/articles";
@@ -9,6 +9,9 @@ import { cn } from "@/lib/utils";
 import { articlePath } from "@/lib/routes";
 import { APP_NAME } from "@/lib/brand";
 import { useReadState } from "./read-state-context";
+
+const IDLE_PREFETCH_COUNT = 6;
+const IDLE_IMAGE_PREWARM_COUNT = 4;
 
 export function Sidebar({
   articles,
@@ -21,17 +24,62 @@ export function Sidebar({
   const router = useRouter();
   const { isLocallyRead, markReadLocally } = useReadState();
   const prefetchedRef = useRef<Set<string>>(new Set());
+  const prewarmedImagesRef = useRef<Set<string>>(new Set());
+
+  const prewarmImage = useCallback((url?: string | null) => {
+    if (!url || typeof window === "undefined") {
+      return;
+    }
+    if (prewarmedImagesRef.current.has(url)) {
+      return;
+    }
+    prewarmedImagesRef.current.add(url);
+    const img = new window.Image();
+    img.referrerPolicy = "no-referrer";
+    img.decoding = "async";
+    img.src = url;
+  }, []);
 
   const prefetchArticle = useCallback(
-    (href: string) => {
-      if (prefetchedRef.current.has(href)) {
-        return;
+    (href: string, thumbnailUrl?: string | null) => {
+      if (!prefetchedRef.current.has(href)) {
+        prefetchedRef.current.add(href);
+        router.prefetch(href);
       }
-      prefetchedRef.current.add(href);
-      router.prefetch(href);
+      prewarmImage(thumbnailUrl);
     },
-    [router]
+    [router, prewarmImage]
   );
+
+  // Warm the top visible articles and their hero photos once the browser is idle
+  // so clicking anything near the top of the list renders immediately.
+  useEffect(() => {
+    const top = articles.slice(0, IDLE_PREFETCH_COUNT);
+    if (top.length === 0) return;
+
+    const warmTop = () => {
+      top.forEach((article, idx) => {
+        const href = articlePath(article.id);
+        prefetchArticle(
+          href,
+          idx < IDLE_IMAGE_PREWARM_COUNT ? article.thumbnailUrl : undefined
+        );
+      });
+    };
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    if (typeof win.requestIdleCallback === "function") {
+      const id = win.requestIdleCallback(warmTop, { timeout: 800 });
+      return () => win.cancelIdleCallback?.(id);
+    }
+
+    const timer = window.setTimeout(warmTop, 250);
+    return () => window.clearTimeout(timer);
+  }, [articles, prefetchArticle]);
 
   return (
     <aside
@@ -73,8 +121,9 @@ export function Sidebar({
               <Link
                 href={href}
                 prefetch={false}
-                onMouseEnter={() => prefetchArticle(href)}
-                onFocus={() => prefetchArticle(href)}
+                onMouseEnter={() => prefetchArticle(href, article.thumbnailUrl)}
+                onFocus={() => prefetchArticle(href, article.thumbnailUrl)}
+                onPointerDown={() => prefetchArticle(href, article.thumbnailUrl)}
                 onClick={() => {
                   if (!isRead) {
                     markReadLocally(article.id);

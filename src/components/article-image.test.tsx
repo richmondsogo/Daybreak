@@ -55,6 +55,20 @@ describe("article-image - component rendering", () => {
     expect(html).toContain("rounded-md max-w-full h-auto my-6");
   });
 
+  it("renders priority hero images with loading=eager, fetchPriority=high, and decoding=sync", () => {
+    const html = renderToStaticMarkup(
+      <ArticleImage
+        src="https://media.wired.com/photos/1/4:3/w_1280%2Cc_limit/hero.jpg"
+        alt="Hero photo"
+        priority
+      />
+    );
+
+    expect(html).toContain('loading="eager"');
+    expect(html).toContain('fetchPriority="high"');
+    expect(html).toContain('decoding="sync"');
+  });
+
   it("renders graceful fallback when src is missing or empty", () => {
     const html = renderToStaticMarkup(
       <ArticleImage src="" alt="Missing chart" />

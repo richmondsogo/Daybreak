@@ -62,4 +62,14 @@ describe("rewriteImageUrl", () => {
       rewriteImageUrl("https://miro.medium.com/v2/resize:fit:60/1*abc123.png")
     ).toBe("https://miro.medium.com/v2/resize:fit:1400/1*abc123.png");
   });
+
+  it("clamps oversized w=2400 CDN image URLs down to w=1200", () => {
+    expect(
+      rewriteImageUrl(
+        "https://platform.theverge.com/wp-content/uploads/sites/2/2026/12/hero.jpg?quality=90&w=2400"
+      )
+    ).toBe(
+      "https://platform.theverge.com/wp-content/uploads/sites/2/2026/12/hero.jpg?quality=90&w=1200"
+    );
+  });
 });

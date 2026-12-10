@@ -7,6 +7,7 @@ import { isEmailProcessed, markEmailProcessed } from "../db/processedEmails";
 import { upsertArticle, type InsertArticle } from "../db/articles";
 import { parseDigest } from "./parseDigest";
 import { cleanArticleMarkdown, detectResidualChromeMarkers } from "../lib/cleanArticleMarkdown";
+import { extractLeadImageUrl } from "../lib/extractLeadImage";
 
 export type HttpFetchDeps = { httpFetch: HttpFetchFn; freediumBaseUrls: string[] };
 
@@ -136,6 +137,7 @@ export async function fetchDigests(deps: FetchDigestsDeps): Promise<FinishIngest
             memberOnly: article.memberOnly,
             fetchStatus: extracted.fetchStatus,
             fetchedVia: extracted.fetchedVia,
+            thumbnailUrl: extractLeadImageUrl(extracted.cleanedMarkdown ?? extracted.contentMarkdown),
             claps: article.claps,
             responses: article.responses,
             ingestedAt: new Date().toISOString(),

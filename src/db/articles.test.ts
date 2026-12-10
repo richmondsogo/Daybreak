@@ -215,6 +215,7 @@ describe("db/articles", () => {
         authorName: "Author 2",
         publicationName: null,
         readingTimeMinutes: 5,
+        thumbnailUrl: null,
         isRead: true,
         isSaved: false,
       });

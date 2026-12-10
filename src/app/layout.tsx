@@ -39,6 +39,12 @@ export default function RootLayout({
       <head>
         <link rel="preconnect" href="https://miro.medium.com" />
         <link rel="dns-prefetch" href="https://miro.medium.com" />
+        <link rel="preconnect" href="https://media.wired.com" />
+        <link rel="dns-prefetch" href="https://media.wired.com" />
+        <link rel="preconnect" href="https://substackcdn.com" />
+        <link rel="dns-prefetch" href="https://substackcdn.com" />
+        <link rel="preconnect" href="https://platform.theverge.com" />
+        <link rel="dns-prefetch" href="https://platform.theverge.com" />
       </head>
       <body className="h-full overflow-hidden flex flex-col">
         {children}
