@@ -129,7 +129,9 @@ function createTurndownService(): TurndownService {
   return turndownService;
 }
 
-export function pickBestSrcsetUrl(srcset: string): string | null {
+function pickBestSrcsetCandidate(
+  srcset: string
+): { url: string; score: number } | null {
   const trimmed = srcset.trim();
   if (!trimmed) return null;
 
@@ -163,20 +165,29 @@ export function pickBestSrcsetUrl(srcset: string): string | null {
     }
   }
 
-  return bestUrl;
+  return bestUrl ? { url: bestUrl, score: bestScore } : null;
+}
+
+export function pickBestSrcsetUrl(srcset: string): string | null {
+  return pickBestSrcsetCandidate(srcset)?.url ?? null;
 }
 
 const PLACEHOLDER_SRC_RE = /(?:blank|spacer|placeholder|pixel)\.(?:gif|png|svg)/i;
+const STRAY_SRCSET_DESCRIPTOR_RE = /\s+\d+(?:\.\d+)?[wx]$/i;
+
+function stripSrcsetDescriptor(src: string): string {
+  return src.trim().replace(STRAY_SRCSET_DESCRIPTOR_RE, "").trim();
+}
 
 function isPlaceholderOrMissingSrc(src: string | null): boolean {
   if (!src) return true;
-  const trimmed = src.trim();
+  const trimmed = stripSrcsetDescriptor(src);
   if (!trimmed) return true;
   if (trimmed.startsWith("data:")) return true;
   return PLACEHOLDER_SRC_RE.test(trimmed);
 }
 
-function findPictureFallbackSrc(img: Element): string | null {
+function findBestPictureSrc(img: Element): { url: string; score: number } | null {
   const parent = img.parentElement;
   if (!parent || parent.tagName.toLowerCase() !== "picture") {
     return null;
@@ -185,26 +196,144 @@ function findPictureFallbackSrc(img: Element): string | null {
   const sources = Array.from(parent.querySelectorAll("source[srcset]"));
   if (sources.length === 0) return null;
 
-  const preferred =
-    sources.find((s) => s.getAttribute("data-testid") === "og") ??
-    sources.find((s) => {
-      const type = (s.getAttribute("type") ?? "").toLowerCase();
-      const srcset = s.getAttribute("srcset") ?? "";
-      return (
-        type !== "image/webp" &&
-        type !== "image/avif" &&
-        !srcset.includes("format:webp")
-      );
-    }) ??
-    sources[0];
+  const ogSources = sources.filter((s) => s.getAttribute("data-testid") === "og");
+  const nonWebpAvifSources = sources.filter((s) => {
+    const type = (s.getAttribute("type") ?? "").toLowerCase();
+    const srcset = s.getAttribute("srcset") ?? "";
+    return (
+      type !== "image/webp" &&
+      type !== "image/avif" &&
+      !srcset.includes("format:webp") &&
+      !srcset.includes("format:avif")
+    );
+  });
 
-  const srcset = preferred?.getAttribute("srcset");
-  return srcset ? pickBestSrcsetUrl(srcset) : null;
+  const pool =
+    ogSources.length > 0
+      ? ogSources
+      : nonWebpAvifSources.length > 0
+        ? nonWebpAvifSources
+        : sources;
+
+  let best: { url: string; score: number } | null = null;
+  for (const source of pool) {
+    const srcset = source.getAttribute("srcset");
+    if (!srcset) continue;
+    const candidate = pickBestSrcsetCandidate(srcset);
+    if (!candidate) continue;
+    if (best === null || candidate.score > best.score) {
+      best = candidate;
+    }
+  }
+
+  return best;
+}
+
+function unwrapElement(el: Element): void {
+  const parent = el.parentNode;
+  if (!parent) return;
+  while (el.firstChild) {
+    parent.insertBefore(el.firstChild, el);
+  }
+  parent.removeChild(el);
+}
+
+function isAffiliateImageWrapper(anchor: Element): boolean {
+  const hasImage = Boolean(anchor.querySelector("img, picture"));
+  if (!hasImage) return false;
+  if ((anchor.textContent ?? "").trim().length > 0) return false;
+
+  const urlRef = (anchor.getAttribute("data-url-ref") ?? "").toLowerCase();
+  const rel = (anchor.getAttribute("rel") ?? "").toLowerCase();
+  const href = (anchor.getAttribute("href") ?? "").toLowerCase();
+
+  return (
+    urlRef === "affiliate" ||
+    rel.split(/\s+/).includes("sponsored") ||
+    href.startsWith("https://cna.st/") ||
+    href.startsWith("http://cna.st/")
+  );
+}
+
+function stripPageChrome(document: Document): void {
+  // Remove site-wide navigation headers while preserving in-article title/hero headers.
+  for (const header of Array.from(document.querySelectorAll("header"))) {
+    const testId = (header.getAttribute("data-testid") ?? "").toLowerCase();
+    const cls = (header.getAttribute("class") ?? "").toLowerCase();
+    if (
+      header.querySelector("nav") ||
+      testId.includes("nav") ||
+      cls.includes("onenav") ||
+      cls.includes("site-header") ||
+      cls.includes("global-header")
+    ) {
+      header.remove();
+    }
+  }
+
+  const chromeSelectors = [
+    'a[href="#main-content"]',
+    'a[href="#content"]',
+    'a[href="#main"]',
+    '[data-testid="BasePageSkipLink"]',
+    ".skip-link",
+    ".skip-to-content",
+    "nav",
+    '[role="navigation"]',
+    '[role="banner"]',
+    '[role="contentinfo"]',
+    "footer",
+    '[data-testid="Contributors"]',
+    '[data-testid="contributor-bio-wrapper"]',
+    '[data-testid="ContentFooterBottom"]',
+    '[class*="CouponsWrapper"]',
+    '[class*="CouponGrid"]',
+    '[data-testid*="recirc"]',
+  ];
+
+  for (const el of Array.from(document.querySelectorAll(chromeSelectors.join(", ")))) {
+    el.remove();
+  }
+
+  // Collapse multi-slide product image carousels (e.g. Wired galleries) to the primary hero slide
+  // so duplicate angles and repeated "Photograph: ..." credits don't clutter the article.
+  for (const carousel of Array.from(document.querySelectorAll('ul[data-testid="carousel-list"]'))) {
+    const firstSlide = carousel.querySelector("li");
+    if (!firstSlide) {
+      carousel.remove();
+      continue;
+    }
+    const wrapper = document.createElement("div");
+    while (firstSlide.firstChild) {
+      wrapper.appendChild(firstSlide.firstChild);
+    }
+    carousel.parentNode?.replaceChild(wrapper, carousel);
+  }
 }
 
 export function normalizeDomImages(document: Document, sourceUrl: string): void {
   for (const avatar of document.querySelectorAll('img[data-testid="authorPhoto"]')) {
     avatar.remove();
+  }
+
+  // Remove hidden duplicate responsive <img> fallbacks (e.g. Tailwind `hidden` class) when another img is present.
+  for (const img of Array.from(document.querySelectorAll("img"))) {
+    const classes = (img.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
+    if (classes.includes("hidden")) {
+      const siblingImgs = img.parentElement
+        ? Array.from(img.parentElement.querySelectorAll("img"))
+        : [];
+      if (siblingImgs.length > 1) {
+        img.remove();
+      }
+    }
+  }
+
+  // Unwrap affiliate/sponsored click-tracking anchors that wrap only an image.
+  for (const anchor of Array.from(document.querySelectorAll("a"))) {
+    if (isAffiliateImageWrapper(anchor)) {
+      unwrapElement(anchor);
+    }
   }
 
   for (const img of Array.from(document.querySelectorAll("img"))) {
@@ -215,7 +344,23 @@ export function normalizeDomImages(document: Document, sourceUrl: string): void 
       continue;
     }
 
-    let resolvedSrc = img.getAttribute("src");
+    // Readability strips elements with aria-hidden="true"; clear it on immediate image wrappers
+    // (e.g. Wired gallery cards) so real editorial photos survive extraction.
+    let ancestor: Element | null = img.parentElement;
+    for (let depth = 0; depth < 4 && ancestor; depth++) {
+      const tag = ancestor.tagName.toLowerCase();
+      if (
+        (tag === "a" || tag === "span" || tag === "div" || tag === "picture" || tag === "figure") &&
+        ancestor.getAttribute("aria-hidden") === "true"
+      ) {
+        ancestor.removeAttribute("aria-hidden");
+      }
+      ancestor = ancestor.parentElement;
+    }
+
+    const rawSrc = img.getAttribute("src");
+    let resolvedSrc = rawSrc ? stripSrcsetDescriptor(rawSrc) : null;
+
     if (isPlaceholderOrMissingSrc(resolvedSrc)) {
       const lazyCandidate =
         img.getAttribute("data-src") ||
@@ -224,20 +369,54 @@ export function normalizeDomImages(document: Document, sourceUrl: string): void 
         img.getAttribute("data-actualsrc");
 
       if (lazyCandidate && !isPlaceholderOrMissingSrc(lazyCandidate)) {
-        resolvedSrc = lazyCandidate;
+        resolvedSrc = stripSrcsetDescriptor(lazyCandidate);
       } else {
         const imgSrcset = img.getAttribute("srcset");
         const fromSrcset = imgSrcset ? pickBestSrcsetUrl(imgSrcset) : null;
-        resolvedSrc = fromSrcset ?? findPictureFallbackSrc(img);
+        resolvedSrc = fromSrcset ?? findBestPictureSrc(img)?.url ?? null;
+      }
+    } else {
+      // Upgrade low-res fallback src (e.g. Wired w_640 img inside <picture> with 1280w <source>)
+      const fromPicture = findBestPictureSrc(img);
+      const imgSrcset = img.getAttribute("srcset");
+      const fromSrcset = imgSrcset ? pickBestSrcsetCandidate(imgSrcset) : null;
+      const bestResponsive =
+        fromPicture && (!fromSrcset || fromPicture.score >= fromSrcset.score)
+          ? fromPicture
+          : fromSrcset;
+      if (bestResponsive && bestResponsive.score >= 800 && !isPlaceholderOrMissingSrc(bestResponsive.url)) {
+        resolvedSrc = stripSrcsetDescriptor(bestResponsive.url);
       }
     }
 
     if (resolvedSrc && resolvedSrc.trim()) {
       try {
-        img.setAttribute("src", new URL(resolvedSrc.trim(), sourceUrl).toString());
+        const normalizedUrl = new URL(resolvedSrc.trim(), sourceUrl)
+          .toString()
+          .replace(/\(/g, "%28")
+          .replace(/\)/g, "%29");
+        img.setAttribute("src", normalizedUrl);
       } catch {
         // Leave invalid src as-is.
       }
+    }
+
+    // Flatten <picture> down to the promoted <img> so <source> whitespace doesn't turn
+    // markdown images into 4-space indented code blocks in Turndown.
+    const parentPicture = img.parentElement;
+    if (parentPicture && parentPicture.tagName.toLowerCase() === "picture") {
+      parentPicture.parentNode?.replaceChild(img, parentPicture);
+    }
+  }
+
+  // Unwrap lightbox containers around images inside <figure> (e.g. Ars Technica)
+  // so Readability doesn't discard them for high link density.
+  for (const lightbox of Array.from(document.querySelectorAll('figure [class*="lightbox"]'))) {
+    const img = lightbox.querySelector("img");
+    if (!img) continue;
+    const text = (lightbox.textContent ?? "").trim();
+    if (text.length === 0) {
+      lightbox.parentNode?.replaceChild(img, lightbox);
     }
   }
 }
@@ -289,10 +468,13 @@ export function extractArticleContent(
     el.remove();
   }
 
-  // 3. Promote lazy / <picture> / srcset images before Readability runs
+  // 3. Strip non-article navigation, skip links, author bios, and footer widgets before Readability
+  stripPageChrome(document);
+
+  // 4. Promote lazy / <picture> / srcset images and un-hide gallery photos before Readability runs
   normalizeDomImages(document, sourceUrl);
 
-  // 4. Run Readability
+  // 5. Run Readability
   const reader = new Readability(document);
   const article = reader.parse();
 
