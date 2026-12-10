@@ -35,5 +35,13 @@ export function rewriteImageUrl(url: string): string {
     return `https://miro.medium.com/v2/resize:fit:1400/${tinyPlaceholderMatch[2]}`;
   }
 
+  // Clamp oversized WordPress / Verge CDN widths (e.g. w=2400) to 1200px for Daybreak's 720px column.
+  if (/[?&]w=(\d{4,})\b/i.test(normalized)) {
+    normalized = normalized.replace(/([?&]w=)(\d{4,})\b/i, (full, prefix, rawWidth) => {
+      const width = parseInt(rawWidth, 10);
+      return Number.isFinite(width) && width > 1400 ? `${prefix}1200` : full;
+    });
+  }
+
   return normalized;
 }

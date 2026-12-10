@@ -144,6 +144,7 @@ export async function listArticles(
       authorName: articles.authorName,
       publicationName: articles.publicationName,
       readingTimeMinutes: articles.readingTimeMinutes,
+      thumbnailUrl: articles.thumbnailUrl,
       isRead: articles.isRead,
       isSaved: articles.isSaved,
     })

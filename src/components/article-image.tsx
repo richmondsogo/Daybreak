@@ -27,6 +27,8 @@ export interface ArticleImageProps
   extends React.ImgHTMLAttributes<HTMLImageElement> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   node?: any;
+  priority?: boolean;
+  eager?: boolean;
 }
 
 export function sanitizeAlt(alt?: string): string | undefined {
@@ -61,11 +63,15 @@ function ResilientImage({
   rewrittenSrc,
   alt,
   className,
+  priority = false,
+  eager = false,
   ...props
 }: {
   rewrittenSrc: string;
   alt?: string;
   className?: string;
+  priority?: boolean;
+  eager?: boolean;
 } & React.ImgHTMLAttributes<HTMLImageElement>) {
   const [retryCount, setRetryCount] = React.useState(0);
   const [hasFailed, setHasFailed] = React.useState(false);
@@ -127,8 +133,9 @@ function ResilientImage({
       key={getImageRetryKey(rewrittenSrc, retryCount)}
       src={rewrittenSrc}
       alt={alt ?? ""}
-      loading="lazy"
-      decoding="async"
+      loading={priority || eager ? "eager" : "lazy"}
+      fetchPriority={priority ? "high" : undefined}
+      decoding={priority ? "sync" : "async"}
       referrerPolicy="no-referrer"
       onLoad={(event) => {
         const target = event.currentTarget;
@@ -147,6 +154,8 @@ export function ArticleImage({
   src,
   alt,
   className,
+  priority = false,
+  eager = false,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   node,
   ...props
@@ -164,6 +173,8 @@ export function ArticleImage({
       rewrittenSrc={rewrittenSrc}
       alt={cleanAlt}
       className={className}
+      priority={priority}
+      eager={eager}
       {...props}
     />
   );

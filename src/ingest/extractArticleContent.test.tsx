@@ -250,4 +250,79 @@ describe("extractArticleContent", () => {
     );
     expect(result.contentMarkdown).not.toMatch(/^[ ]{4}!\[Bus display\]/m);
   });
+
+  it("strips Lite CNN byline, timestamp, source, newsletter promo, and See Full Web Article chrome while preserving byline metadata", () => {
+    const html = `<!doctype html><html><body>
+      <div>
+        <header class="header--lite">
+          <a href="/" class="title">CNN</a>
+          <span>12/10/2026</span>
+        </header>
+      </div>
+      <div class="layout-article-elevate__lite">
+        <section>
+          <div class="headline--lite">
+            <h2 class="headline">BepiColombo orbiters successfully separate around Mercury</h2>
+            <p class="byline--lite"> By Jacopo Prisco, CNN </p>
+            <p class="timestamp--lite"> Updated: 6:54 AM EST, Thu December 10, 2026 </p>
+          </div>
+        </section>
+        <section>
+          <article class="article--lite" role="main">
+            <p class="source--lite"> Source: CNN </p>
+            <p class="paragraph--lite">BepiColombo, only the third spacecraft to visit Mercury, has successfully split into two orbiters to begin science operations.</p>
+            <p class="paragraph--lite">The probe, a joint effort between the European Space Agency and the Japan Aerospace Exploration Agency, entered orbit around Mercury on November 21.</p>
+            <p class="editor-note--lite">Sign up for <a href="https://www.cnn.com/newsletters/wonder-theory">CNN’s Wonder Theory science newsletter</a>. Explore the universe with news on fascinating discoveries.</p>
+            <p class="paragraph--lite"><a href="https://www.cnn.com/2026/12/10/science/bepicolombo-orbiters-separation-mercury">See Full Web Article</a></p>
+          </article>
+        </section>
+      </div>
+      <footer class="footer--lite">
+        <p><a href="https://www.cnn.com/">Go to the full CNN experience</a></p>
+      </footer>
+    </body></html>`;
+
+    const result = extractArticleContent(
+      html,
+      "https://lite.cnn.com/2026/12/10/science/bepicolombo-orbiters-separation-mercury"
+    );
+
+    expect(result.byline).toBe("Jacopo Prisco");
+    expect(result.contentMarkdown).toContain("BepiColombo, only the third spacecraft to visit Mercury");
+    expect(result.contentMarkdown).not.toMatch(/By Jacopo Prisco/i);
+    expect(result.contentMarkdown).not.toMatch(/Updated:/i);
+    expect(result.contentMarkdown).not.toMatch(/Source:\s*CNN/i);
+    expect(result.contentMarkdown).not.toMatch(/Wonder Theory science newsletter/i);
+    expect(result.contentMarkdown).not.toMatch(/See Full Web Article/i);
+    expect(result.contentMarkdown).not.toMatch(/Go to the full CNN experience/i);
+  });
+
+  it("extracts MathJax CHTML values (LessWrong tables) and deduplicates KaTeX mathml", () => {
+    const html = `
+      <p>Results across personality traits:</p>
+      <table class="editor-table">
+        <tbody>
+          <tr>
+            <th><p>Personality Trait</p></th>
+            <th><p>Estimated Effect</p></th>
+            <th><p><span class="math-tex"><mjx-container class="MathJax" jax="CHTML" aria-label="p" role="math"><mjx-math><mjx-mi><mjx-c class="mjx-c1D45D"></mjx-c></mjx-mi></mjx-math></mjx-container></span></p></th>
+            <th><p>Adjusted <span class="math-tex"><mjx-container class="MathJax" jax="CHTML" aria-label="p" role="math"><mjx-math><mjx-mi><mjx-c class="mjx-c1D45D"></mjx-c></mjx-mi></mjx-math></mjx-container></span></p></th>
+          </tr>
+          <tr>
+            <td><p>Extraversion</p></td>
+            <td><p><span class="math-tex"><mjx-container class="MathJax" jax="CHTML" aria-label="-0.76" role="math"><mjx-math><mjx-mo><mjx-c class="mjx-c2212"></mjx-c></mjx-mo><mjx-mn><mjx-c class="mjx-c30"></mjx-c></mjx-mn></mjx-math></mjx-container></span></p></td>
+            <td><p><span class="math-tex"><mjx-container class="MathJax" jax="CHTML" aria-label="0.001" role="math"><mjx-math><mjx-mn><mjx-c class="mjx-c30"></mjx-c></mjx-mn></mjx-math></mjx-container></span></p></td>
+            <td><p><span class="math-tex"><mjx-container class="MathJax" jax="CHTML" role="math"><mjx-math><mjx-mn><mjx-c class="mjx-c30"></mjx-c><mjx-c class="mjx-c2E"></mjx-c><mjx-c class="mjx-c30"></mjx-c><mjx-c class="mjx-c30"></mjx-c><mjx-c class="mjx-c35"></mjx-c></mjx-mn></mjx-math></mjx-container></span></p></td>
+          </tr>
+        </tbody>
+      </table>
+      <p>Fuel gain <span class="katex"><span class="katex-mathml"><math><semantics><annotation encoding="application/x-tex">Q_{\\rm fuel}</annotation></semantics></math></span><span class="katex-html">Q<sub>fuel</sub></span></span> is key.</p>
+    `;
+
+    const result = htmlFragmentToMarkdown(html, "https://www.lesswrong.com/posts/test");
+    expect(result.contentMarkdown).toContain("| Personality Trait | Estimated Effect | p | Adjusted p |");
+    expect(result.contentMarkdown).toContain("| Extraversion | -0.76 | 0.001 | 0.005 |");
+    expect(result.contentMarkdown).toContain("Fuel gain Q<sub>fuel</sub> is key.");
+    expect(result.contentMarkdown).not.toContain("Q_{\\rm fuel}");
+  });
 });

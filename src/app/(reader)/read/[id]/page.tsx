@@ -1,5 +1,6 @@
 import type * as React from "react";
 import { cache, Suspense } from "react";
+import { preload } from "react-dom";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
@@ -25,10 +26,16 @@ import remarkGfm from "remark-gfm";
 import { remarkSubSup } from "@/lib/remarkSubSup";
 import { ArticleImage } from "@/components/article-image";
 import { cleanArticleMarkdown } from "@/lib/cleanArticleMarkdown";
+import { extractArticleImageUrls } from "@/lib/extractLeadImage";
 import { getDisplaySubtitle } from "@/lib/getDisplaySubtitle";
 import { MarkReadOnView } from "./mark-read-on-view";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
+export const dynamicParams = true;
+
+export async function generateStaticParams() {
+  return [];
+}
 
 const getArticleForRequest = cache(async (id: number) => {
   const cached = getCachedArticle(id);
@@ -114,6 +121,32 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
 
   const displaySubtitle = getDisplaySubtitle(article);
   const cleanedMarkdown = cleanArticleMarkdown(article.contentMarkdown, article.title);
+  const leadImages = extractArticleImageUrls(cleanedMarkdown, 2);
+
+  // Emit <link rel="preload" as="image"> in the SSR/RSC head so hero photos download immediately.
+  for (let i = 0; i < leadImages.length; i++) {
+    preload(leadImages[i], {
+      as: "image",
+      fetchPriority: i === 0 ? "high" : "auto",
+    });
+  }
+
+  let imageRenderIndex = 0;
+  const markdownComponents: Components = {
+    ...MARKDOWN_COMPONENTS,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    img: ({ node, src, ...props }) => {
+      const idx = imageRenderIndex++;
+      return (
+        <ArticleImage
+          src={typeof src === "string" ? src : undefined}
+          priority={idx === 0}
+          eager={idx === 1}
+          {...props}
+        />
+      );
+    },
+  };
 
   return (
     <article
@@ -167,7 +200,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
       >
         <ReactMarkdown
           remarkPlugins={MARKDOWN_REMARK_PLUGINS}
-          components={MARKDOWN_COMPONENTS}
+          components={markdownComponents}
         >
           {cleanedMarkdown}
         </ReactMarkdown>

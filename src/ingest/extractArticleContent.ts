@@ -68,6 +68,7 @@ function createTurndownService(): TurndownService {
           const cleanedCell = rawMd
             .replace(/\s*\r?\n\s*/g, " ")
             .replace(/(?<!\\)\|/g, "\\|")
+            .replace(/^\\-(\d)/, "-$1")
             .trim();
           const colSpanRaw = parseInt(cell.getAttribute("colspan") ?? "1", 10);
           const span =
@@ -238,7 +239,7 @@ function unwrapElement(el: Element): void {
   parent.removeChild(el);
 }
 
-function isAffiliateImageWrapper(anchor: Element): boolean {
+function isUnwrappableImageAnchor(anchor: Element): boolean {
   const hasImage = Boolean(anchor.querySelector("img, picture"));
   if (!hasImage) return false;
   if ((anchor.textContent ?? "").trim().length > 0) return false;
@@ -251,8 +252,72 @@ function isAffiliateImageWrapper(anchor: Element): boolean {
     urlRef === "affiliate" ||
     rel.split(/\s+/).includes("sponsored") ||
     href.startsWith("https://cna.st/") ||
-    href.startsWith("http://cna.st/")
+    href.startsWith("http://cna.st/") ||
+    href.includes("substackcdn.com/image/") ||
+    /\.(?:jpe?g|png|webp|gif|avif)(?:\?.*)?$/i.test(href)
   );
+}
+
+function cleanBylineText(raw?: string | null): string | undefined {
+  if (!raw) return undefined;
+  const cleaned = raw
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^By\s+/i, "")
+    .replace(/,\s*CNN\s*$/i, "")
+    .trim();
+  return cleaned || undefined;
+}
+
+function decodeMathJaxChtml(container: Element): string {
+  const aria = container.getAttribute("aria-label")?.replace(/\s+/g, " ").trim();
+  if (aria) {
+    return aria;
+  }
+
+  const assistive = container
+    .querySelector("mjx-assistive-mml")
+    ?.textContent?.replace(/\s+/g, " ")
+    .trim();
+  if (assistive) {
+    return assistive;
+  }
+
+  const chars: string[] = [];
+  for (const glyph of Array.from(container.querySelectorAll("mjx-c"))) {
+    const cls = glyph.getAttribute("class") ?? "";
+    const hexMatch = cls.match(/\bmjx-c([0-9A-Fa-f]{2,6})\b/);
+    if (!hexMatch) continue;
+    const codePoint = parseInt(hexMatch[1], 16);
+    if (!Number.isFinite(codePoint)) continue;
+    if (codePoint === 0x2212) {
+      chars.push("-");
+    } else {
+      chars.push(String.fromCodePoint(codePoint));
+    }
+  }
+  return chars.join("").trim();
+}
+
+export function normalizeDomMath(document: Document): void {
+  // MathJax 3 CHTML renders glyphs via CSS ::before on empty <mjx-c> elements,
+  // so Readability/Turndown otherwise drops every formula/number to "".
+  for (const container of Array.from(document.querySelectorAll("mjx-container"))) {
+    const decoded = decodeMathJaxChtml(container);
+    if (decoded) {
+      container.parentNode?.replaceChild(document.createTextNode(decoded), container);
+    }
+  }
+
+  // KaTeX ships both accessible MathML (.katex-mathml) and visual HTML (.katex-html),
+  // which causes Turndown to duplicate formulas (e.g. "QfuelQ_{\rm fuel}").
+  for (const katex of Array.from(document.querySelectorAll(".katex"))) {
+    if (katex.querySelector(".katex-html")) {
+      for (const mathml of Array.from(katex.querySelectorAll(".katex-mathml"))) {
+        mathml.remove();
+      }
+    }
+  }
 }
 
 function stripPageChrome(document: Document): void {
@@ -265,7 +330,8 @@ function stripPageChrome(document: Document): void {
       testId.includes("nav") ||
       cls.includes("onenav") ||
       cls.includes("site-header") ||
-      cls.includes("global-header")
+      cls.includes("global-header") ||
+      cls.includes("header--lite")
     ) {
       header.remove();
     }
@@ -289,10 +355,51 @@ function stripPageChrome(document: Document): void {
     '[class*="CouponsWrapper"]',
     '[class*="CouponGrid"]',
     '[data-testid*="recirc"]',
+    // Lite CNN redundant metadata & footer chrome
+    ".header--lite",
+    ".byline--lite",
+    ".timestamp--lite",
+    ".source--lite",
+    ".footer--lite",
+    // Substack subscribe/share chrome
+    '[class*="subscribe-widget"]',
+    'a[href*="action=share"]',
   ];
 
   for (const el of Array.from(document.querySelectorAll(chromeSelectors.join(", ")))) {
     el.remove();
+  }
+
+  // Strip Lite CNN newsletter promos and trailing "See Full Web Article" links,
+  // plus stray registration/login notices.
+  for (const note of Array.from(document.querySelectorAll(".editor-note--lite"))) {
+    const text = (note.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (/sign up for|newsletter|subscribe/i.test(text)) {
+      note.remove();
+    }
+  }
+
+  for (const p of Array.from(document.querySelectorAll("p, div"))) {
+    if (p.children.length > 2) continue;
+    const text = (p.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (
+      /^See Full Web Article$/i.test(text) ||
+      /^Please refresh (?:the page|your browser)/i.test(text) ||
+      /^Thank you for registering$/i.test(text)
+    ) {
+      p.remove();
+    }
+  }
+
+  // Strip standalone category/tag badge anchors (e.g. The Register's top "offbeat" tag pill).
+  for (const tagLink of Array.from(document.querySelectorAll('a[href*="/tag/"]'))) {
+    const parent = tagLink.parentElement;
+    if (!parent) continue;
+    const linkText = (tagLink.textContent ?? "").replace(/\s+/g, " ").trim();
+    const parentText = (parent.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (linkText && linkText === parentText && linkText.split(/\s+/).length <= 3) {
+      tagLink.remove();
+    }
   }
 
   // Collapse multi-slide product image carousels (e.g. Wired galleries) to the primary hero slide
@@ -329,9 +436,9 @@ export function normalizeDomImages(document: Document, sourceUrl: string): void 
     }
   }
 
-  // Unwrap affiliate/sponsored click-tracking anchors that wrap only an image.
+  // Unwrap affiliate/sponsored click-tracking and plain zoom anchors that wrap only an image.
   for (const anchor of Array.from(document.querySelectorAll("a"))) {
-    if (isAffiliateImageWrapper(anchor)) {
+    if (isUnwrappableImageAnchor(anchor)) {
       unwrapElement(anchor);
     }
   }
@@ -468,13 +575,21 @@ export function extractArticleContent(
     el.remove();
   }
 
+  // Capture Lite CNN byline before stripPageChrome removes .byline--lite.
+  const fallbackByline = cleanBylineText(
+    document.querySelector(".byline--lite")?.textContent
+  );
+
   // 3. Strip non-article navigation, skip links, author bios, and footer widgets before Readability
   stripPageChrome(document);
 
-  // 4. Promote lazy / <picture> / srcset images and un-hide gallery photos before Readability runs
+  // 4. Decode MathJax CHTML and deduplicate KaTeX before Readability/Turndown
+  normalizeDomMath(document);
+
+  // 5. Promote lazy / <picture> / srcset images and un-hide gallery photos before Readability runs
   normalizeDomImages(document, sourceUrl);
 
-  // 5. Run Readability
+  // 6. Run Readability
   const reader = new Readability(document);
   const article = reader.parse();
 
@@ -485,16 +600,16 @@ export function extractArticleContent(
     };
   }
 
-  // 5. Convert to markdown
+  // 7. Convert to markdown
   const turndownService = createTurndownService();
   const contentMarkdown = turndownService.turndown(article.content || "");
 
-  // 6. Word count (split by whitespace on plain text content)
+  // 8. Word count (split by whitespace on plain text content)
   const wordCount = (article.textContent || "").trim().split(/\s+/).filter(Boolean).length;
 
   return {
     title: article.title || undefined,
-    byline: article.byline || undefined,
+    byline: cleanBylineText(article.byline) || fallbackByline,
     contentMarkdown,
     wordCount,
   };
@@ -525,6 +640,7 @@ export function htmlFragmentToMarkdown(
     }
   }
 
+  normalizeDomMath(document);
   normalizeDomImages(document, baseUrl);
 
   const turndownService = createTurndownService();

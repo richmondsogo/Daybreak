@@ -2,6 +2,7 @@ import type { DbClient } from "../../db/client";
 import { getExistingOkArticleUrls, upsertArticle, type InsertArticle } from "../../db/articles";
 import { finishIngestRun, startIngestRun } from "../../db/ingestRuns";
 import { cleanArticleMarkdown } from "../../lib/cleanArticleMarkdown";
+import { extractLeadImageUrl } from "../../lib/extractLeadImage";
 import { assessCompleteness, isBlockedOrErrorPage } from "../completeness";
 import { extractArticleContent, htmlFragmentToMarkdown } from "../extractArticleContent";
 import { extractSubtitle, validateSubtitle } from "../extractSubtitle";
@@ -96,6 +97,7 @@ async function resolveCandidateArticle(
           memberOnly: false,
           fetchStatus: "ok",
           fetchedVia: "direct",
+          thumbnailUrl: extractLeadImageUrl(cleaned),
           publishedDate: candidate.publishedDate,
           ingestedAt: new Date().toISOString(),
         },
@@ -147,6 +149,7 @@ async function resolveCandidateArticle(
       memberOnly: false,
       fetchStatus: "ok",
       fetchedVia: "direct",
+      thumbnailUrl: extractLeadImageUrl(cleaned),
       publishedDate: candidate.publishedDate,
       ingestedAt: new Date().toISOString(),
     },
