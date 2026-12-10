@@ -132,4 +132,122 @@ describe("extractArticleContent", () => {
     );
     expect(renderedFragment).toContain('style="text-align:right"');
   });
+
+  it("strips skip links, site nav headers, contributor bios, and coupon footers while preserving high-res carousel photos", () => {
+    const html = `<!doctype html><html><body>
+      <div id="app-root">
+        <p><a href="#main-content" data-testid="BasePageSkipLink">Skip to main content</a></p>
+        <header data-testid="one-nav-container-header_menu">
+          <nav><span>Menu</span><span>Account</span><span>MoreExpand</span></nav>
+        </header>
+        <main id="main-content">
+          <article>
+            <h1>Last-Minute Gift Guide</h1>
+            <p>Every year I procrastinate until December and then scramble to order thoughtful gifts with same-day delivery across town.</p>
+            <ul>
+              <li>
+                <h2>The Best Apple Watch</h2>
+                <ul data-testid="carousel-list">
+                  <li>
+                    <a data-url-ref="affiliate" rel="sponsored" href="https://cna.st/p/tracking-junk" aria-hidden="true">
+                      <picture>
+                        <source media="(max-width: 767px)" srcset="https://media.wired.com/photos/1/4:3/w_320%2Cc_limit/watch.jpg 320w, https://media.wired.com/photos/1/4:3/w_640%2Cc_limit/watch.jpg 640w" />
+                        <source media="(min-width: 768px)" srcset="https://media.wired.com/photos/1/4:3/w_640%2Cc_limit/watch.jpg 640w, https://media.wired.com/photos/1/4:3/w_1280%2Cc_limit/watch.jpg 1280w" />
+                        <img src="https://media.wired.com/photos/1/4:3/w_640%2Cc_limit/watch.jpg" alt="Apple Watch Series 12" />
+                      </picture>
+                    </a>
+                    <span>Photograph: Boutayna Chokrane</span>
+                  </li>
+                  <li>
+                    <a data-url-ref="affiliate" rel="sponsored" href="https://cna.st/p/tracking-junk-2" aria-hidden="true">
+                      <picture>
+                        <img src="https://media.wired.com/photos/2/4:3/w_640%2Cc_limit/watch-side.jpg" alt="Watch side" />
+                      </picture>
+                    </a>
+                    <span>Photograph: Boutayna Chokrane</span>
+                  </li>
+                </ul>
+                <p>For iPhone users, the Apple Watch Series 12 brings fast charging, comprehensive health tracking, and a bright display.</p>
+              </li>
+            </ul>
+            <div data-testid="Contributors">
+              <img src="https://media.wired.com/photos/avatar/w_90%2Cc_limit/author.jpg" alt="" />
+              <p>Louryn Strampe is a product writer at WIRED covering deals and gifts. Read More</p>
+            </div>
+            <div data-testid="ContentFooterBottom">
+              <h2>Wired Coupons</h2>
+              <p>Promo codes for shoppers.</p>
+            </div>
+          </article>
+        </main>
+      </div>
+    </body></html>`;
+
+    const result = extractArticleContent(html, "https://www.wired.com/gallery/uber-eats-last-minute-gifts");
+
+    expect(result.contentMarkdown).not.toMatch(/Skip to main content/i);
+    expect(result.contentMarkdown).not.toMatch(/\bMenu\b/);
+    expect(result.contentMarkdown).not.toMatch(/\bMoreExpand\b/);
+    expect(result.contentMarkdown).not.toMatch(/Wired Coupons/i);
+    expect(result.contentMarkdown).not.toMatch(/Louryn Strampe is a product writer/i);
+    expect(result.contentMarkdown).not.toContain("cna.st/p/");
+
+    // Preserves the primary high-res (1280w) photo even though the wrapper had aria-hidden="true",
+    // and collapses the duplicate second slide so the credit only appears once.
+    expect(result.contentMarkdown).toContain(
+      "https://media.wired.com/photos/1/4:3/w_1280%2Cc_limit/watch.jpg"
+    );
+    expect(result.contentMarkdown).not.toContain("watch-side.jpg");
+    const creditMatches = result.contentMarkdown.match(/Photograph: Boutayna Chokrane/g) ?? [];
+    expect(creditMatches).toHaveLength(1);
+  });
+
+  it("strips stray srcset width descriptors from img src and preserves lightbox figures", () => {
+    const html = `<!doctype html><html><body>
+      <article>
+        <h1>Mars Odyssey Mission Ends</h1>
+        <p>NASA's Mars Odyssey orbiter ran out of fuel this week after setting a 25-year spacecraft longevity record orbiting Mars.</p>
+        <figure class="ars-wp-img-shortcode">
+          <div>
+            <div class="ars-lightbox">
+              <div class="ars-lightbox-item">
+                <a class="cursor-zoom-in" href="https://cdn.arstechnica.net/mars-full.jpg">
+                  <img class="hidden" src="https://cdn.arstechnica.net/mars-small.jpg" alt="" />
+                  <img src="https://cdn.arstechnica.net/mars-full.jpg 1200w" alt="Mars Odyssey views Olympus Mons" />
+                </a>
+              </div>
+            </div>
+          </div>
+          <figcaption>Odyssey views Olympus Mons above the Martian horizon.</figcaption>
+        </figure>
+        <p>Engineers confirmed the spacecraft lost contact after exhausting its remaining hydrazine propellant in orbit.</p>
+      </article>
+    </body></html>`;
+
+    const result = extractArticleContent(html, "https://arstechnica.com/space/mars-odyssey");
+    expect(result.contentMarkdown).toContain("https://cdn.arstechnica.net/mars-full.jpg");
+    expect(result.contentMarkdown).not.toContain("%201200w");
+    expect(result.contentMarkdown).not.toContain("mars-small.jpg");
+  });
+
+  it("flattens <picture> whitespace so images never become indented code blocks and encodes parentheses in image URLs", () => {
+    const html = `<!doctype html><html><body>
+      <article>
+        <h1>Bus Sign Goes Bork</h1>
+        <p>An eagle-eyed reader spotted a bus display showing a BIOS setup menu instead of a route number.</p>
+        <picture>
+          <source srcset="https://image.example.com/bus-(front).jpg 960w" />
+          
+              <img src="https://image.example.com/bus-(front).jpg" alt="Bus display" />
+        </picture>
+        <p>Passengers were left wondering which stop Aptio Setup Utility corresponds to on the evening timetable.</p>
+      </article>
+    </body></html>`;
+
+    const result = extractArticleContent(html, "https://www.theregister.com/offbeat/bus");
+    expect(result.contentMarkdown).toContain(
+      "![Bus display](https://image.example.com/bus-%28front%29.jpg)"
+    );
+    expect(result.contentMarkdown).not.toMatch(/^[ ]{4}!\[Bus display\]/m);
+  });
 });

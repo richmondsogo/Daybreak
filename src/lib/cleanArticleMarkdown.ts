@@ -69,10 +69,10 @@ export function cleanArticleMarkdown(
   // 4. Isolated "N min read" line
   leading = leading.replace(/^[ \t]*\d+\s*min\s+read[ \t]*$(?:\r?\n)?/gim, "");
 
-  // 5. Standalone date line (absolute or relative)
-  // Absolute dates: e.g. "Sep 16, 2026", "September 16, 2026", "Sep 16"
+  // 5. Standalone date line (absolute or relative, with optional timestamp like "Dec 10, 2026 7:30 AM")
+  // Absolute dates: e.g. "Sep 16, 2026", "September 16, 2026", "Dec 10, 2026 7:30 AM", "Sep 16"
   leading = leading.replace(
-    /^[ \t]*(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}(?:,\s+\d{4})?[ \t]*$(?:\r?\n)?/gim,
+    /^[ \t]*(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}(?:,\s+\d{4})?(?:\s+\d{1,2}:\d{2}(?:\s*[AP]M)?)?[ \t]*$(?:\r?\n)?/gim,
     ""
   );
   // Relative dates: e.g. "5 days ago", "yesterday", "today"
