@@ -6,7 +6,7 @@ import { envSchema } from "./env";
 export const ingestEnvSchema = envSchema.extend({
   FREEDIUM_BASE_URLS: z
     .string()
-    .default("https://freedium-mirror.cfd,https://freedium.cfd")
+    .default("https://freedium-mirror.cfd")
     .transform((val) => val.split(",").map((s) => s.trim()).filter(Boolean)),
   GMAIL_USER: z.string(),
   GMAIL_APP_PASSWORD: z.string(),

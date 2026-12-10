@@ -79,29 +79,8 @@ function resolveCandidateUrl(
   $: cheerio.CheerioAPI,
   itemEl: CheerioSelection,
   isAtom: boolean,
-  descriptionHtml: string,
   source: SourceDefinition
 ): string | null {
-  if (source.linkExtraction === "first-external-in-description" && descriptionHtml) {
-    const feedHost = new URL(source.url).host.toLowerCase().replace(/^www\./, "");
-    const frag = cheerio.load(descriptionHtml);
-    const anchors = frag("a[href]").toArray();
-    for (const anchor of anchors) {
-      const href = frag(anchor).attr("href");
-      if (!href) continue;
-      const normalized = normalizeWebUrl(href, source.url);
-      if (!normalized || !isReadableArticleUrl(normalized)) continue;
-      const candidateHost = new URL(normalized).host.toLowerCase().replace(/^www\./, "");
-      const isSameSite =
-        candidateHost === feedHost ||
-        candidateHost.endsWith(`.${feedHost}`) ||
-        feedHost.endsWith(`.${candidateHost}`);
-      if (!isSameSite) {
-        return normalized;
-      }
-    }
-  }
-
   if (isAtom) {
     const links = findAllDirectChildren($, itemEl, "link");
     const alternate = links.find(
@@ -122,7 +101,11 @@ function resolveCandidateUrl(
   return normalized && isReadableArticleUrl(normalized) ? normalized : null;
 }
 
-export function parseFeed(xml: string, source: SourceDefinition): SourceCandidate[] {
+export function parseFeed(
+  xml: string,
+  source: SourceDefinition,
+  candidateLimit = source.maxItems
+): SourceCandidate[] {
   if (!xml || !xml.trim()) {
     return [];
   }
@@ -136,7 +119,7 @@ export function parseFeed(xml: string, source: SourceDefinition): SourceCandidat
   const results: SourceCandidate[] = [];
 
   for (const node of entries) {
-    if (results.length >= source.maxItems) {
+    if (results.length >= candidateLimit) {
       break;
     }
 
@@ -151,7 +134,7 @@ export function parseFeed(xml: string, source: SourceDefinition): SourceCandidat
     const descEl = findDirectChild($, itemEl, ["description", "summary"]);
     const descriptionHtml = descEl ? descEl.text() : "";
 
-    const url = resolveCandidateUrl($, itemEl, isAtom, descriptionHtml, source);
+    const url = resolveCandidateUrl($, itemEl, isAtom, source);
     if (!url || seenUrls.has(url)) {
       continue;
     }

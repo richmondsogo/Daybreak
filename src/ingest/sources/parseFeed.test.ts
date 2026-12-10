@@ -39,35 +39,6 @@ describe("sources/parseFeed", () => {
     });
   });
 
-  it("extracts the first external readable link from MetaFilter descriptions", () => {
-    const xml = `<?xml version="1.0" encoding="utf-8"?>
-      <rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
-        <channel>
-          <item>
-            <title>Key Players</title>
-            <description><![CDATA[New film scores [<a href="https://www.metafilter.com/tags/music">tag</a>] [<a href="https://www.theguardian.com/culture/2026/dec/06/behemoth">Guardian</a>]]]></description>
-            <link>https://www.metafilter.com/215419/Key-Players</link>
-            <dc:creator>ellieBOA</dc:creator>
-          </item>
-        </channel>
-      </rss>`;
-
-    const source: SourceDefinition = {
-      id: "metafilter",
-      name: "MetaFilter",
-      url: "https://rss.metafilter.com/metafilter.rss",
-      kind: "feed",
-      contentMode: "fetch",
-      linkExtraction: "first-external-in-description",
-      maxItems: 5,
-    };
-
-    const items = parseFeed(xml, source);
-    expect(items).toHaveLength(1);
-    expect(items[0].url).toBe("https://www.theguardian.com/culture/2026/dec/06/behemoth");
-    expect(items[0].authorName).toBe("ellieBOA");
-  });
-
   it("parses Atom entries and filters non-article links like YouTube", () => {
     const atom = `<?xml version="1.0" encoding="utf-8"?>
       <feed xmlns="http://www.w3.org/2005/Atom">

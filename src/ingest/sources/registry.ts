@@ -18,35 +18,11 @@ export const DEFAULT_SOURCES: readonly SourceDefinition[] = [
     maxItems: 5,
   },
   {
-    id: "3quarksdaily",
-    name: "3 Quarks Daily",
-    url: "https://3quarksdaily.com/feed/",
-    kind: "feed",
-    contentMode: "hybrid",
-    maxItems: 5,
-  },
-  {
     id: "kottke",
     name: "Kottke.org",
     url: "https://feeds.kottke.org/main",
     kind: "feed",
     contentMode: "inline",
-    maxItems: 5,
-  },
-  {
-    id: "thebrowser",
-    name: "The Browser",
-    url: "https://thebrowser.com/free/rss/",
-    kind: "feed",
-    contentMode: "inline",
-    maxItems: 3,
-  },
-  {
-    id: "npr",
-    name: "NPR",
-    url: "https://feeds.npr.org/1001/rss.xml",
-    kind: "feed",
-    contentMode: "fetch",
     maxItems: 5,
   },
   {
@@ -74,15 +50,6 @@ export const DEFAULT_SOURCES: readonly SourceDefinition[] = [
     maxItems: 5,
   },
   {
-    id: "metafilter",
-    name: "MetaFilter",
-    url: "https://rss.metafilter.com/metafilter.rss",
-    kind: "feed",
-    contentMode: "fetch",
-    linkExtraction: "first-external-in-description",
-    maxItems: 5,
-  },
-  {
     id: "brutalist",
     name: "Brutalist Report",
     url: "https://brutalist.report/",
@@ -97,14 +64,6 @@ export const DEFAULT_SOURCES: readonly SourceDefinition[] = [
     kind: "lite-cnn",
     contentMode: "fetch",
     maxItems: 5,
-  },
-  {
-    id: "legible-news",
-    name: "Legible News",
-    url: "https://legiblenews.com/",
-    kind: "legible-news",
-    contentMode: "inline",
-    maxItems: 1,
   },
 ];
 

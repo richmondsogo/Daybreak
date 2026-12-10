@@ -2,14 +2,13 @@ import type { DbClient } from "../../db/client";
 import { getExistingOkArticleUrls, upsertArticle, type InsertArticle } from "../../db/articles";
 import { finishIngestRun, startIngestRun } from "../../db/ingestRuns";
 import { cleanArticleMarkdown } from "../../lib/cleanArticleMarkdown";
-import { assessCompleteness } from "../completeness";
+import { assessCompleteness, isBlockedOrErrorPage } from "../completeness";
 import { extractArticleContent, htmlFragmentToMarkdown } from "../extractArticleContent";
 import { extractSubtitle, validateSubtitle } from "../extractSubtitle";
 import type { HttpFetchFn } from "../httpFetch";
 import { parseFeed } from "./parseFeed";
 import {
   parseBrutalistReport,
-  parseLegibleNews,
   parseLiteCnn,
 } from "./parseHtmlSources";
 import type {
@@ -19,10 +18,10 @@ import type {
   SourceRunSummary,
 } from "./types";
 
-const HYBRID_INLINE_WORD_THRESHOLD = 120;
 const INLINE_MIN_WORDS = 30;
 const FETCH_MIN_WORDS = 60;
 const WORDS_PER_MINUTE = 225;
+const FETCH_CANDIDATE_POOL_MULTIPLIER = 4;
 
 export interface FetchSourcesDeps {
   db?: DbClient;
@@ -38,15 +37,18 @@ function parseSourceCandidates(
   body: string,
   source: SourceDefinition
 ): SourceCandidate[] {
+  const candidateLimit =
+    source.contentMode === "fetch"
+      ? source.maxItems * FETCH_CANDIDATE_POOL_MULTIPLIER
+      : source.maxItems;
+
   switch (source.kind) {
     case "feed":
-      return parseFeed(body, source);
+      return parseFeed(body, source, candidateLimit);
     case "brutalist":
-      return parseBrutalistReport(body, source);
+      return parseBrutalistReport(body, source, candidateLimit);
     case "lite-cnn":
-      return parseLiteCnn(body, source);
-    case "legible-news":
-      return parseLegibleNews(body, source);
+      return parseLiteCnn(body, source, candidateLimit);
   }
 }
 
@@ -63,19 +65,13 @@ async function resolveCandidateArticle(
   candidate: SourceCandidate,
   httpFetch: HttpFetchFn
 ): Promise<{ insertData: InsertArticle } | { skipReason: string }> {
-  if (candidate.contentMode === "inline" || candidate.contentMode === "hybrid") {
+  if (candidate.contentMode === "inline") {
     const inline = htmlFragmentToMarkdown(
       candidate.inlineHtml ?? "",
       candidate.url
     );
-    const enoughForHybrid =
-      candidate.contentMode === "hybrid" &&
-      inline.wordCount >= HYBRID_INLINE_WORD_THRESHOLD;
-    const enoughForInline =
-      candidate.contentMode === "inline" &&
-      inline.wordCount >= INLINE_MIN_WORDS;
 
-    if (enoughForInline || enoughForHybrid) {
+    if (inline.wordCount >= INLINE_MIN_WORDS) {
       const cleaned = cleanArticleMarkdown(
         inline.contentMarkdown,
         candidate.title
@@ -106,9 +102,7 @@ async function resolveCandidateArticle(
       };
     }
 
-    if (candidate.contentMode === "inline") {
-      return { skipReason: `inline content too short (${inline.wordCount} words)` };
-    }
+    return { skipReason: `inline content too short (${inline.wordCount} words)` };
   }
 
   const fetched = await httpFetch(candidate.url);
@@ -117,6 +111,9 @@ async function resolveCandidateArticle(
   }
   if (!isHtmlContentType(fetched.contentType)) {
     return { skipReason: `unsupported content-type (${fetched.contentType})` };
+  }
+  if (isBlockedOrErrorPage(fetched.html)) {
+    return { skipReason: "blocked or challenge page" };
   }
   if (assessCompleteness(fetched.html) === "locked") {
     return { skipReason: "paywalled preview" };
@@ -214,27 +211,28 @@ export async function fetchSources(
           )
         : new Set<string>();
 
-      const pending = candidates.filter((c) => !existingOk.has(c.url));
-      result.skippedExisting = candidates.length - pending.length;
-      skippedExisting += result.skippedExisting;
-
       let nextIndex = 0;
-      const activeWorkers = Math.min(workerCount, pending.length);
+      const quotaReached = () =>
+        result.skippedExisting + result.articlesUpserted >= source.maxItems;
+      const activeWorkers = Math.min(workerCount, candidates.length, source.maxItems);
       const workers = Array.from({ length: activeWorkers }, async () => {
         let processedByWorker = 0;
-        while (nextIndex < pending.length) {
+        while (nextIndex < candidates.length && !quotaReached()) {
           const idx = nextIndex++;
-          const candidate = pending[idx];
-          const needsExternalFetch =
-            candidate.contentMode === "fetch" ||
-            (candidate.contentMode === "hybrid" &&
-              htmlFragmentToMarkdown(candidate.inlineHtml ?? "", candidate.url)
-                .wordCount < HYBRID_INLINE_WORD_THRESHOLD);
+          const candidate = candidates[idx];
+
+          if (existingOk.has(candidate.url)) {
+            result.skippedExisting++;
+            skippedExisting++;
+            continue;
+          }
+
+          const needsExternalFetch = candidate.contentMode === "fetch";
 
           if (
             needsExternalFetch &&
             articleFetchDelayMs > 0 &&
-            (processedByWorker > 0 || (workerCount === 1 && idx > 0))
+            processedByWorker > 0
           ) {
             await sleep(articleFetchDelayMs);
           }
@@ -244,7 +242,7 @@ export async function fetchSources(
             if ("skipReason" in resolved) {
               result.articlesSkippedQuality++;
               articlesSkippedQuality++;
-            } else {
+            } else if (!quotaReached()) {
               if (!dryRun && db) {
                 await upsertArticle(db, resolved.insertData);
               }

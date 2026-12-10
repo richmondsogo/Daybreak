@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const sourceContentModeSchema = z.enum(["inline", "fetch", "hybrid"]);
+export const sourceContentModeSchema = z.enum(["inline", "fetch"]);
 export type SourceContentMode = z.infer<typeof sourceContentModeSchema>;
 
 export const sourceCandidateSchema = z.object({
@@ -16,7 +16,7 @@ export const sourceCandidateSchema = z.object({
 
 export type SourceCandidate = z.infer<typeof sourceCandidateSchema>;
 
-export type SourceKind = "feed" | "brutalist" | "lite-cnn" | "legible-news";
+export type SourceKind = "feed" | "brutalist" | "lite-cnn";
 
 export interface SourceDefinition {
   id: string;
@@ -24,7 +24,6 @@ export interface SourceDefinition {
   url: string;
   kind: SourceKind;
   contentMode: SourceContentMode;
-  linkExtraction?: "item-link" | "first-external-in-description";
   maxItems: number;
 }
 

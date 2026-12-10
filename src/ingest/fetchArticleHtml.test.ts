@@ -86,4 +86,45 @@ describe("fetchArticleHtml", () => {
     expect(res.allAttempts).toHaveLength(3);
     expect(res.allAttempts.every(a => a.outcome === "error")).toBe(true);
   });
+
+  it("falls back to freedium-mirror when direct returns HTTP 403 Cloudflare block page", async () => {
+    const fakeFetch: HttpFetchFn = async (reqUrl) => {
+      if (reqUrl === url) {
+        return {
+          html: "<html><head><title>Attention Required! | Cloudflare</title></head><body><h2>Why have I been blocked?</h2></body></html>",
+          httpStatus: 403,
+        };
+      }
+      if (reqUrl === "https://freedium-mirror.cfd/https://medium.com/test-article") {
+        return { html: "<html><body>Complete article from mirror</body></html>", httpStatus: 200 };
+      }
+      throw new Error("Unexpected URL");
+    };
+
+    const res = await fetchArticleHtml(url, { httpFetch: fakeFetch, freediumBaseUrls });
+    expect(res.result?.via).toBe("freedium-mirror");
+    expect(res.allAttempts).toHaveLength(2);
+    expect(res.allAttempts[0]).toMatchObject({ via: "direct", outcome: "error", httpStatus: 403 });
+    expect(res.allAttempts[1]).toMatchObject({ via: "freedium-mirror", outcome: "complete", httpStatus: 200 });
+  });
+
+  it("rejects HTTP 200 Cloudflare challenge and parked mirror pages instead of returning them as complete", async () => {
+    const fakeFetch: HttpFetchFn = async (reqUrl) => {
+      if (reqUrl === url) {
+        return {
+          html: "<html><head><title>Just a moment...</title></head><body><p>Enable JavaScript and cookies to continue</p></body></html>",
+          httpStatus: 200,
+        };
+      }
+      return {
+        html: "<html><head><title>freedium.cfd</title></head><body><h1>freedium.cfd</h1><div>This domain may be for sale.</div></body></html>",
+        httpStatus: 200,
+      };
+    };
+
+    const res = await fetchArticleHtml(url, { httpFetch: fakeFetch, freediumBaseUrls });
+    expect(res.result).toBeNull();
+    expect(res.allAttempts).toHaveLength(3);
+    expect(res.allAttempts.every((a) => a.outcome === "error")).toBe(true);
+  });
 });
