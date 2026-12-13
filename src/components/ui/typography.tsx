@@ -19,6 +19,7 @@ export const typographyVariants = cva(
         "ui-label": "font-sans text-sm",
         "ui-label-small": "font-sans text-[12px] font-semibold",
         "inline-code": "font-mono text-[13px] text-muted-foreground bg-muted px-1 py-0.5 rounded",
+        "mono-meta": "font-mono text-[11px] leading-[16px] text-muted-foreground",
         "article-blockquote": "border-l-2 border-border pl-5 italic text-muted-foreground my-8 text-[19px] leading-[1.7]",
         "brand": "font-mono text-[17px] font-semibold tracking-tight leading-none lowercase text-foreground",
       }
@@ -113,5 +114,9 @@ export function UiLabelSmall({ className, as: Component = "span", ...props }: Re
 
 export function Wordmark({ className, as: Component = "span", ...props }: React.HTMLAttributes<HTMLElement> & { as?: React.ElementType }) {
   return <Component className={cn(typographyVariants({ variant: "brand" }), className)} {...props} />
+}
+
+export function MonoMeta({ className, as: Component = "span", ...props }: React.HTMLAttributes<HTMLElement> & { as?: React.ElementType }) {
+  return <Component className={cn(typographyVariants({ variant: "mono-meta" }), className)} {...props} />
 }
 
