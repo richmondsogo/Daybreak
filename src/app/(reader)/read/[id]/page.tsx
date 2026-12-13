@@ -9,7 +9,9 @@ import { getArticleForReader } from "@/db/articles";
 import { getCachedArticle, setCachedArticle } from "@/db/articleCache";
 import { isKottkeArticleUrl } from "@/ingest/kottkeComments";
 import { KottkeComments } from "@/components/kottke-comments";
+import { NewsletterSignupCard } from "@/components/newsletter-signup-card";
 import { NotFoundIllustration } from "@/components/not-found-illustration";
+import { formatDigestPreviewDate } from "@/lib/newsletter";
 import {
   ArticleTitle,
   ArticleSubtitle,
@@ -219,6 +221,11 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
           <KottkeComments url={article.url} />
         </Suspense>
       ) : null}
+
+      <NewsletterSignupCard
+        previewDate={formatDigestPreviewDate()}
+        className="mt-10"
+      />
     </article>
   );
 }

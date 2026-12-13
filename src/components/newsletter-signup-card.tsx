@@ -249,10 +249,10 @@ export function NewsletterSignupCard({
 
         <div
           aria-hidden="true"
-          className="relative hidden min-h-[196px] select-none @lg:block"
+          className="relative hidden min-h-[216px] select-none @lg:block"
         >
-          <div className="absolute top-11 -right-9 flex aspect-3/5 w-60 rotate-1 flex-col gap-3 rounded-lg border border-border/50 bg-card/70 p-5 shadow-elevated transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover/newsletter:rotate-[0.5deg] motion-reduce:transform-none" />
-          <div className="absolute top-9 -right-10 flex aspect-3/5 w-60 rotate-3 flex-col gap-3 rounded-lg border border-border/70 bg-card p-5 shadow-elevated transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover/newsletter:-translate-y-0.5 group-hover/newsletter:rotate-2 motion-reduce:transform-none">
+          <div className="absolute top-10 -right-8 flex aspect-3/5 w-60 rotate-1 flex-col gap-2 rounded-lg border border-border/50 bg-card/70 p-4 shadow-elevated transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover/newsletter:rotate-[0.5deg] motion-reduce:transform-none" />
+          <div className="absolute top-9 -right-9 flex aspect-3/5 w-60 rotate-3 flex-col gap-2 rounded-lg border border-border/70 bg-card p-4 shadow-elevated transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover/newsletter:-translate-y-0.5 group-hover/newsletter:rotate-2 motion-reduce:transform-none">
             <div className="flex flex-col gap-0.5">
               <div className="grid grid-cols-4 gap-2">
                 <MonoMeta>From:</MonoMeta>
@@ -280,7 +280,7 @@ export function NewsletterSignupCard({
               <Meta as="div">{previewDate}</Meta>
             </div>
 
-            <div className="flex flex-col gap-2.5 pt-0.5">
+            <div className="flex flex-col gap-2 pt-0.5">
               <div className="h-1.5 w-8 rounded-full bg-[var(--selection)]/70" />
               <div className="h-2 w-[82%] rounded-full bg-foreground/10" />
               <div className="h-2 w-[62%] rounded-full bg-foreground/10" />
