@@ -153,7 +153,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
   return (
     <article
       key={article.id}
-      className="article-enter mx-auto w-full max-w-[720px] py-12 px-6"
+      className="article-enter mx-auto w-full min-w-0 max-w-[720px] overflow-x-clip px-6 pt-[calc(3rem+env(safe-area-inset-top,0px))] pb-[calc(3rem+env(safe-area-inset-bottom,0px))]"
     >
       <MarkReadOnView id={article.id} />
       <div className="mb-8 md:hidden">
@@ -166,7 +166,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
         </Link>
       </div>
 
-      <header className="mb-12 space-y-4">
+      <header className="mb-12 space-y-4 break-words">
         <ArticleTitle>{article.title ?? "Untitled"}</ArticleTitle>
         {displaySubtitle ? (
           <ArticleSubtitle>{displaySubtitle}</ArticleSubtitle>
@@ -192,13 +192,14 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
 
       <ArticleBody
         as="div"
-        className="text-foreground
+        className="text-foreground [overflow-wrap:anywhere]
                    [&_ul]:list-disc [&_ul]:pl-6 [&_ul_li]:my-2 [&_ul]:my-6
                    [&_ol]:list-decimal [&_ol]:pl-6 [&_ol_li]:my-2 [&_ol]:my-6
-                   [&_a]:underline [&_a]:underline-offset-4 hover:[&_a]:text-muted-foreground
-                   [&_code]:font-mono [&_code]:bg-muted [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded-sm
-                   [&_pre]:bg-muted [&_pre]:p-4 [&_pre]:rounded-md [&_pre]:overflow-x-auto [&_pre]:my-6
-                   [&_pre_code]:bg-transparent [&_pre_code]:p-0"
+                   [&_a]:underline [&_a]:underline-offset-4 hover:[&_a]:text-muted-foreground [&_a]:break-words
+                   [&_code]:font-mono [&_code]:bg-muted [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded-sm [&_code]:break-words
+                   [&_pre]:bg-muted [&_pre]:p-4 [&_pre]:rounded-md [&_pre]:overflow-x-auto [&_pre]:overscroll-x-contain [&_pre]:my-6
+                   [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:break-normal
+                   [&_img]:max-w-full"
       >
         <ReactMarkdown
           remarkPlugins={MARKDOWN_REMARK_PLUGINS}

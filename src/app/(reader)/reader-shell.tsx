@@ -24,13 +24,13 @@ export function ReaderShell({
 
   return (
     <ReadStateProvider>
-      <div className="flex h-screen w-full overflow-hidden bg-background">
+      <div className="flex h-dvh w-full overflow-hidden bg-background">
         <Sidebar articles={articles} className={isArticle ? "hidden md:flex" : "flex"} />
         <main
           ref={mainRef}
           className={`${
             isArticle ? "flex" : "hidden md:flex"
-          } flex-1 flex-col min-w-0 h-full overflow-auto scroll-smooth bg-background
+          } flex-1 flex-col min-w-0 h-full overflow-y-auto overflow-x-hidden overscroll-y-contain bg-background
             [scrollbar-width:thin] [scrollbar-color:transparent_transparent]
             hover:[scrollbar-color:var(--border)_transparent]
             [&::-webkit-scrollbar]:w-1.5
