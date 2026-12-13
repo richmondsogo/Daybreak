@@ -18,11 +18,17 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  applicationName: APP_NAME,
   title: {
     default: APP_NAME,
     template: `%s · ${APP_NAME}`,
   },
   description: "A calm reader for your daily Medium digest.",
+  appleWebApp: {
+    capable: true,
+    title: APP_NAME,
+    statusBarStyle: "default",
+  },
 };
 
 export const viewport: Viewport = {

@@ -8,6 +8,7 @@ import { ListItemTitle, ListItemTitleSelected, Meta, Wordmark } from "@/componen
 import { cn } from "@/lib/utils";
 import { articlePath } from "@/lib/routes";
 import { APP_NAME } from "@/lib/brand";
+import { PwaInstallPrompt } from "@/components/pwa-install-prompt";
 import { useReadState } from "./read-state-context";
 
 const IDLE_PREFETCH_COUNT = 6;
@@ -88,7 +89,7 @@ export function Sidebar({
         className
       )}
     >
-      <div className="sticky top-0 z-20 flex min-h-14 items-center px-8 pt-[env(safe-area-inset-top,0px)] border-b bg-background shrink-0">
+      <div className="sticky top-0 z-20 flex min-h-[calc(3.5rem+env(safe-area-inset-top,0px))] items-center px-8 pt-[env(safe-area-inset-top,0px)] border-b bg-background shrink-0">
         <Link
           href="/"
           className="inline-block rounded-sm transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-80 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground"
@@ -155,6 +156,7 @@ export function Sidebar({
           );
         })}
       </ul>
+      <PwaInstallPrompt />
     </aside>
   );
 }
