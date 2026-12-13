@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ListItemTitle, ListItemTitleSelected, ArticleSubtitle, Wordmark } from "./typography";
+import { ListItemTitle, ListItemTitleSelected, ArticleSubtitle, Wordmark, MonoMeta } from "./typography";
 
 describe("typography - ListItemTitle", () => {
   it("renders with text-foreground by default when isRead is false", () => {
@@ -45,6 +45,15 @@ describe("typography - Wordmark", () => {
     expect(html).toContain("Daybreak");
     expect(html).toContain("lowercase");
     expect(html).toContain("font-mono");
+  });
+});
+
+describe("typography - MonoMeta", () => {
+  it("renders with font-mono and text-muted-foreground", () => {
+    const html = renderToStaticMarkup(<MonoMeta>daybreak</MonoMeta>);
+    expect(html).toContain("font-mono");
+    expect(html).toContain("text-muted-foreground");
+    expect(html).toContain("daybreak");
   });
 });
 
