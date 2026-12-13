@@ -24,13 +24,18 @@ const PREVIEW_COLOPHON = "┼──┼──┼──┼──┼──┼──
 
 let memoryDismissed = false;
 
+export function resetNewsletterDismissedForTests(): void {
+  memoryDismissed = false;
+}
+
 function readDismissedSnapshot(): boolean {
+  if (memoryDismissed) {
+    return true;
+  }
   try {
-    const stored = window.localStorage.getItem(NEWSLETTER_DISMISSED_STORAGE_KEY);
-    memoryDismissed = false;
-    return stored === "1";
+    return window.localStorage.getItem(NEWSLETTER_DISMISSED_STORAGE_KEY) === "1";
   } catch {
-    return memoryDismissed;
+    return false;
   }
 }
 
@@ -44,6 +49,9 @@ function subscribeToDismissed(callback: () => void): () => void {
       event.key === null ||
       event.key === NEWSLETTER_DISMISSED_STORAGE_KEY
     ) {
+      if (event.newValue !== "1") {
+        memoryDismissed = false;
+      }
       callback();
     }
   };
@@ -61,10 +69,11 @@ function subscribeToDismissed(callback: () => void): () => void {
 }
 
 function persistDismissed(): void {
+  memoryDismissed = true;
   try {
     window.localStorage.setItem(NEWSLETTER_DISMISSED_STORAGE_KEY, "1");
   } catch {
-    memoryDismissed = true;
+    // In-memory dismissal already set above; ignore storage quota/security errors.
   }
   window.dispatchEvent(new Event(NEWSLETTER_DISMISSED_EVENT));
 }

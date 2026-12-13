@@ -3,7 +3,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { NewsletterSignupCard } from "./newsletter-signup-card";
+import {
+  NewsletterSignupCard,
+  resetNewsletterDismissedForTests,
+} from "./newsletter-signup-card";
 import { NEWSLETTER_DISMISSED_STORAGE_KEY } from "@/lib/newsletter";
 
 // @ts-expect-error test environment global
@@ -24,6 +27,7 @@ describe("NewsletterSignupCard", () => {
 
   beforeEach(() => {
     window.localStorage.clear();
+    resetNewsletterDismissedForTests();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -35,6 +39,7 @@ describe("NewsletterSignupCard", () => {
     });
     container.remove();
     window.localStorage.clear();
+    resetNewsletterDismissedForTests();
     vi.restoreAllMocks();
   });
 
@@ -194,6 +199,32 @@ describe("NewsletterSignupCard", () => {
     });
 
     expect(container.textContent).toContain("Daily Digest");
+
+    const dismissButton = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Dismiss newsletter signup"]'
+    )!;
+    await act(async () => {
+      dismissButton.click();
+    });
+
+    expect(
+      container.querySelector('[data-testid="fallback"]')?.textContent
+    ).toBe("Select an article to read");
+  });
+
+  it("still dismisses in-memory when localStorage.setItem throws QuotaExceededError while getItem succeeds", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Quota exceeded", "QuotaExceededError");
+    });
+
+    await act(async () => {
+      root.render(
+        <NewsletterSignupCard
+          previewDate="Sunday, December 13"
+          fallback={<p data-testid="fallback">Select an article to read</p>}
+        />
+      );
+    });
 
     const dismissButton = container.querySelector<HTMLButtonElement>(
       'button[aria-label="Dismiss newsletter signup"]'
