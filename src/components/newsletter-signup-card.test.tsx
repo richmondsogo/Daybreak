@@ -55,7 +55,7 @@ describe("NewsletterSignupCard", () => {
     expect(html).toContain("Sunday, December 13");
     expect(html).toContain("daybreak");
     expect(html).toContain("you@gmail.com");
-    expect(html).toContain('placeholder="you@example.com"');
+    expect(html).toContain('placeholder="tunde@sardine.com"');
     expect(html).toContain('aria-hidden="true"');
     expect(html).toContain('aria-label="Dismiss newsletter signup"');
   });

@@ -210,7 +210,7 @@ export function NewsletterSignupCard({
                     id={inputId}
                     type="email"
                     autoComplete="email"
-                    placeholder="you@example.com"
+                    placeholder="tunde@sardine.com"
                     required
                     value={email}
                     onChange={(event) => {
