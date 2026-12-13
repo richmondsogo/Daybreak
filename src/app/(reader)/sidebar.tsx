@@ -88,7 +88,7 @@ export function Sidebar({
         className
       )}
     >
-      <div className="sticky top-0 z-20 flex h-14 items-center px-8 border-b bg-background shrink-0">
+      <div className="sticky top-0 z-20 flex min-h-14 items-center px-8 pt-[env(safe-area-inset-top,0px)] border-b bg-background shrink-0">
         <Link
           href="/"
           className="inline-block rounded-sm transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-80 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground"
@@ -97,7 +97,7 @@ export function Sidebar({
         </Link>
       </div>
       <ul
-        className="flex-1 min-h-0 overflow-y-auto scroll-smooth flex flex-col gap-1 p-2 list-none m-0
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain flex flex-col gap-1 p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] list-none m-0
           [scrollbar-width:thin] [scrollbar-color:transparent_transparent]
           hover:[scrollbar-color:var(--border)_transparent]
           [&::-webkit-scrollbar]:w-1.5

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans, Geist_Mono } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { APP_NAME } from "@/lib/brand";
@@ -25,6 +25,17 @@ export const metadata: Metadata = {
   description: "A calm reader for your daily Medium digest.",
 };
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
+  ],
+};
+
 export default function RootLayout({
   children,
 }: {
@@ -34,7 +45,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${ibmPlexSans.variable} ${geistMono.variable} h-full antialiased scroll-smooth`}
+      className={`${ibmPlexSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <head>
         <link rel="preconnect" href="https://miro.medium.com" />
@@ -46,7 +57,7 @@ export default function RootLayout({
         <link rel="preconnect" href="https://platform.theverge.com" />
         <link rel="dns-prefetch" href="https://platform.theverge.com" />
       </head>
-      <body className="h-full overflow-hidden flex flex-col">
+      <body className="h-dvh overflow-hidden flex flex-col">
         {children}
         <Analytics />
       </body>

@@ -133,11 +133,27 @@
   * {
     @apply border-border outline-ring/50;
   }
-  body {
-    @apply bg-background text-foreground;
-  }
   html {
     @apply font-sans;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior: none;
+  }
+  body {
+    @apply bg-background text-foreground;
+    overscroll-behavior: none;
+    overflow-x: hidden;
+  }
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+  button,
+  [role="button"] {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
   }
 }
 
@@ -225,6 +241,7 @@ article sub {
 .article-table-wrap {
   width: 100%;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   margin: 2rem 0;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
@@ -290,6 +307,7 @@ article sub {
   font-size: 0.9375rem;
   line-height: 1.55;
   color: var(--foreground);
+  overflow-wrap: anywhere;
 }
 
 .comment-prose > * + * {
