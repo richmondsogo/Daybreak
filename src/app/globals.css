@@ -401,3 +401,93 @@ article sub {
     animation: none;
   }
 }
+
+@keyframes pwa-tile-land {
+  0%,
+  12% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.92);
+  }
+  28%,
+  78% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  90%,
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 2px, 0) scale(0.96);
+  }
+}
+
+@keyframes pwa-tile-halo {
+  0%,
+  24% {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  36% {
+    opacity: 0.85;
+    transform: scale(1.16);
+  }
+  56%,
+  100% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+
+@keyframes pwa-slot-pulse {
+  0%,
+  18% {
+    opacity: 0.7;
+  }
+  28%,
+  78% {
+    opacity: 0.14;
+  }
+  92%,
+  100% {
+    opacity: 0.7;
+  }
+}
+
+.pwa-prompt-enter {
+  animation: article-enter 200ms var(--ease-out-quart) both;
+}
+
+.pwa-tile-land {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pwa-tile-land 3.6s var(--ease-out-quart) infinite;
+}
+
+.pwa-tile-halo {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pwa-tile-halo 3.6s var(--ease-out-quart) infinite;
+}
+
+.pwa-slot-pulse {
+  animation: pwa-slot-pulse 3.6s var(--ease-out-quart) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pwa-prompt-enter {
+    animation: article-enter-reduced 120ms ease-out both;
+  }
+  .pwa-tile-land {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+  .pwa-tile-halo {
+    animation: none;
+    opacity: 0.4;
+    transform: none;
+  }
+  .pwa-slot-pulse {
+    animation: none;
+    opacity: 0.14;
+  }
+}
