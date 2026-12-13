@@ -278,7 +278,7 @@ export function PwaInstallPrompt({ className }: PwaInstallPromptProps) {
   return (
     <div
       className={cn(
-        "shrink-0 px-4 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]",
+        "sticky bottom-0 z-20 shrink-0 bg-background/95 backdrop-blur-sm md:static md:bg-transparent md:backdrop-blur-none px-4 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]",
         className
       )}
     >

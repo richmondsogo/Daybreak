@@ -85,7 +85,7 @@ export function Sidebar({
   return (
     <aside
       className={cn(
-        "w-full md:w-[320px] lg:w-[360px] md:shrink-0 border-r bg-background flex flex-col h-full",
+        "w-full md:w-[320px] lg:w-[360px] md:shrink-0 border-r bg-background flex flex-col min-h-dvh md:min-h-0 md:h-full",
         className
       )}
     >
@@ -98,7 +98,7 @@ export function Sidebar({
         </Link>
       </div>
       <ul
-        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain flex flex-col gap-1 p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] list-none m-0
+        className="flex-1 md:min-h-0 md:overflow-y-auto overflow-x-clip md:overflow-x-hidden md:overscroll-y-contain flex flex-col gap-1 p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] list-none m-0
           [scrollbar-width:thin] [scrollbar-color:transparent_transparent]
           hover:[scrollbar-color:var(--border)_transparent]
           [&::-webkit-scrollbar]:w-1.5
