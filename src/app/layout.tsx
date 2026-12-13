@@ -51,7 +51,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${ibmPlexSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${ibmPlexSans.variable} ${geistMono.variable} md:h-full antialiased`}
     >
       <head>
         <link rel="preconnect" href="https://miro.medium.com" />
@@ -63,7 +63,7 @@ export default function RootLayout({
         <link rel="preconnect" href="https://platform.theverge.com" />
         <link rel="dns-prefetch" href="https://platform.theverge.com" />
       </head>
-      <body className="h-dvh overflow-hidden flex flex-col">
+      <body className="min-h-dvh md:h-dvh md:overflow-hidden flex flex-col">
         {children}
         <Analytics />
       </body>
