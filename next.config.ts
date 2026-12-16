@@ -5,8 +5,8 @@ const nextConfig: NextConfig = {
   reactCompiler: true,
   experimental: {
     staleTimes: {
-      dynamic: 300,
-      static: 600,
+      dynamic: 600,
+      static: 900,
     },
   },
 };

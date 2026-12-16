@@ -2,8 +2,8 @@ name: Fetch Digests
 
 on:
   schedule:
-    # Runs twice daily at 06:00 and 18:00 UTC
-    - cron: '0 6,18 * * *'
+    # Runs 3x daily off the :00 top-of-the-hour spike (05:23, 11:23, 17:23 UTC)
+    - cron: '23 5,11,17 * * *'
   workflow_dispatch:
 
 concurrency:

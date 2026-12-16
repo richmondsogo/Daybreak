@@ -9,7 +9,7 @@ Daybreak is a calm, dense, type-driven private reader for Medium Daily Digest em
 - **Production URL**: [https://daybreak-reader.vercel.app](https://daybreak-reader.vercel.app)
 - **Hosting Tier**: Vercel Hobby (Zero hosting cost)
 - **Database**: Turso Cloud SQLite (Serverless `@libsql/client`)
-- **Ingestion**: Automated background workflow via GitHub Actions (runs twice daily at 06:00 and 18:00 UTC)
+- **Ingestion**: Automated background workflow via GitHub Actions (runs 3x daily off-peak at 05:23, 11:23, and 17:23 UTC)
 
 ---
 
@@ -98,7 +98,7 @@ Daybreak is a calm, dense, type-driven private reader for Medium Daily Digest em
      ```powershell
      .\scripts\set-gh-secrets.ps1
      ```
-   - The workflow `.github/workflows/fetch-digests.yml` runs automatically at 06:00 and 18:00 UTC.
+   - The workflow `.github/workflows/fetch-digests.yml` runs automatically at 05:23, 11:23, and 17:23 UTC.
    - Trigger a manual test run anytime:
      ```bash
      gh workflow run fetch-digests.yml
