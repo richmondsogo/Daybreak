@@ -26,6 +26,14 @@ export function ReaderShell({
   const mainRef = useRef<HTMLElement | null>(null);
   const feedScrollYRef = useRef(0);
   const [pendingNav, setPendingNav] = useState<PendingNavigation | null>(null);
+  const [prevPathname, setPrevPathname] = useState(pathname);
+
+  if (prevPathname !== pathname) {
+    setPrevPathname(pathname);
+    if (pendingNav !== null) {
+      setPendingNav(null);
+    }
+  }
 
   const pendingArticle =
     pendingNav && pendingNav.fromPathname === pathname
