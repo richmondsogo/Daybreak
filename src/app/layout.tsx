@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans, Geist_Mono } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
-import { APP_NAME } from "@/lib/brand";
+import { APP_DESCRIPTION, APP_NAME } from "@/lib/brand";
+import { resolveSiteUrl } from "@/lib/metadata";
 import "./globals.css";
 
 const ibmPlexSans = IBM_Plex_Sans({
@@ -18,12 +19,26 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: resolveSiteUrl(),
   applicationName: APP_NAME,
   title: {
     default: APP_NAME,
     template: `%s · ${APP_NAME}`,
   },
-  description: "A calm reader for your daily Medium digest.",
+  description: APP_DESCRIPTION,
+  openGraph: {
+    type: "website",
+    siteName: APP_NAME,
+    locale: "en_US",
+    url: "/",
+    title: APP_NAME,
+    description: APP_DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: APP_NAME,
+    description: APP_DESCRIPTION,
+  },
   appleWebApp: {
     capable: true,
     title: APP_NAME,

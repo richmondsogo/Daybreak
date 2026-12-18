@@ -11,3 +11,8 @@ fixtures/html/** -text
 
 # Exclude auto-generated Drizzle database migrations from language stats
 drizzle/migrations/** linguist-generated
+
+# Keep bundled OG font binaries untouched and out of language stats
+*.ttf -text
+src/lib/og/fonts/** linguist-vendored
+

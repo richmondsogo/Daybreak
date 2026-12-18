@@ -30,6 +30,9 @@ import { ArticleImage } from "@/components/article-image";
 import { cleanArticleMarkdown } from "@/lib/cleanArticleMarkdown";
 import { extractArticleImageUrls } from "@/lib/extractLeadImage";
 import { getDisplaySubtitle } from "@/lib/getDisplaySubtitle";
+import { APP_DESCRIPTION, APP_NAME } from "@/lib/brand";
+import { buildArticleMetaDescription } from "@/lib/metadata";
+import { articlePath, parseArticleId } from "@/lib/routes";
 import { MarkReadOnView } from "./mark-read-on-view";
 
 export const revalidate = 3600;
@@ -99,19 +102,53 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const resolvedParams = await params;
-  const id = parseInt(resolvedParams.id, 10);
-  if (isNaN(id)) {
-    return { title: "Article not found" };
+  const id = parseArticleId(resolvedParams.id);
+  if (id === null) {
+    return {
+      title: "Article not found",
+      description: APP_DESCRIPTION,
+      robots: { index: false, follow: false },
+    };
   }
   const article = await getArticleForRequest(id);
-  return { title: article?.title ?? "Article not found" };
+  if (!article) {
+    return {
+      title: "Article not found",
+      description: APP_DESCRIPTION,
+      robots: { index: false, follow: false },
+    };
+  }
+
+  const title = article.title?.trim() || "Untitled";
+  const description = buildArticleMetaDescription(article);
+  const url = articlePath(article.id);
+  const author = article.authorName?.trim();
+
+  return {
+    title,
+    description,
+    openGraph: {
+      type: "article",
+      siteName: APP_NAME,
+      locale: "en_US",
+      url,
+      title,
+      description,
+      ...(author ? { authors: [author] } : {}),
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+    },
+  };
 }
 
 export default async function ArticlePage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = await params;
-  const id = parseInt(resolvedParams.id, 10);
+  const id = parseArticleId(resolvedParams.id);
 
-  if (isNaN(id)) {
+  if (id === null) {
     return <ArticleNotFound />;
   }
 
