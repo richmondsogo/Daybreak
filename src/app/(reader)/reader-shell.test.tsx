@@ -53,6 +53,12 @@ vi.mock("next/link", () => ({
 }));
 
 import { ReaderShell } from "./reader-shell";
+import {
+  getArticleProgress,
+  getLastActiveArticleId,
+  saveArticleProgress,
+  setLastActiveArticleId,
+} from "@/lib/readingProgress";
 
 // @ts-expect-error test environment global
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -208,5 +214,67 @@ describe("ReaderShell pending navigation lifecycle", () => {
       "Homescreen"
     );
     expect(routerReplace).toHaveBeenCalledWith("/");
+  });
+
+  it("auto-resumes the last active article on a cold visit to / and clears stale ids", async () => {
+    setLastActiveArticleId(2);
+    await renderAt("/", "Homescreen");
+    expect(routerReplace).toHaveBeenCalledWith("/read/2");
+
+    // Re-mounting with a purged/non-existent article id clears it without redirecting.
+    await act(async () => {
+      root.unmount();
+    });
+    root = createRoot(container);
+    routerReplace.mockReset();
+    setLastActiveArticleId(999);
+
+    await renderAt("/", "Homescreen");
+    expect(routerReplace).not.toHaveBeenCalled();
+    expect(getLastActiveArticleId()).toBeNull();
+  });
+
+  it("clears the last active article when navigating back to / from an article", async () => {
+    await renderAt("/read/1", "Article 1 Body");
+    expect(getLastActiveArticleId()).toBe(1);
+
+    await renderAt("/", "Homescreen");
+    expect(getLastActiveArticleId()).toBeNull();
+  });
+
+  it("restores saved scroll position and persists updates on scroll and pagehide", async () => {
+    saveArticleProgress(1, 500, 1000, 1000);
+
+    Object.defineProperty(document.documentElement, "scrollHeight", {
+      configurable: true,
+      value: 2000,
+    });
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      value: 1000,
+    });
+
+    await renderAt("/read/1", "Article 1 Body");
+
+    expect(window.scrollTo).toHaveBeenCalledWith({
+      top: 500,
+      behavior: "instant",
+    });
+
+    // Simulate scrolling further down and closing the page.
+    await act(async () => {
+      await new Promise((resolve) => window.requestAnimationFrame(resolve));
+    });
+    Object.defineProperty(window, "scrollY", {
+      configurable: true,
+      value: 750,
+    });
+    await act(async () => {
+      window.dispatchEvent(new Event("scroll"));
+      await new Promise((resolve) => window.requestAnimationFrame(resolve));
+      window.dispatchEvent(new Event("pagehide"));
+    });
+
+    expect(getArticleProgress(1)?.ratio).toBe(0.75);
   });
 });
