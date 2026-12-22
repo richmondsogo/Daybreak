@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { articlePath, isArticlePath, parseArticleId } from "./routes";
+import {
+  articlePath,
+  isArticlePath,
+  parseArticleId,
+  parseArticleIdFromPath,
+} from "./routes";
 
 describe("routes - articlePath", () => {
   it("formats article path with numeric id", () => {
@@ -36,5 +41,15 @@ describe("routes - parseArticleId", () => {
     expect(parseArticleId("42abc")).toBeNull();
     expect(parseArticleId("abc")).toBeNull();
     expect(parseArticleId("")).toBeNull();
+  });
+});
+
+describe("routes - parseArticleIdFromPath", () => {
+  it("extracts positive integer ids from /read/:id paths", () => {
+    expect(parseArticleIdFromPath("/read/1")).toBe(1);
+    expect(parseArticleIdFromPath("/read/42/")).toBe(42);
+    expect(parseArticleIdFromPath("/")).toBeNull();
+    expect(parseArticleIdFromPath("/read/abc")).toBeNull();
+    expect(parseArticleIdFromPath("/read/0")).toBeNull();
   });
 });
