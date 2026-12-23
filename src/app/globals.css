@@ -158,13 +158,25 @@
 }
 
 ::selection {
-  background-color: #5c6bff;
-  color: #ffffff;
+  background-color: #5c6bff1c;
+  color: #4352eb;
 }
 
 ::-moz-selection {
-  background-color: #5c6bff;
-  color: #ffffff;
+  background-color: #5c6bff1c;
+  color: #4352eb;
+}
+
+@media (prefers-color-scheme: dark) {
+  ::selection {
+    background-color: #5c6bff26;
+    color: #8a96ff;
+  }
+
+  ::-moz-selection {
+    background-color: #5c6bff26;
+    color: #8a96ff;
+  }
 }
 
 @keyframes article-enter {
