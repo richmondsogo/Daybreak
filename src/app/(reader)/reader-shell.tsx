@@ -4,6 +4,7 @@ import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Sidebar } from "./sidebar";
 import { ReadStateProvider } from "./read-state-context";
+import { useSwipeBack } from "./use-swipe-back";
 import { ArticleSkeleton } from "@/components/article-skeleton";
 import type { SidebarArticle } from "@/db/articles";
 import {
@@ -131,6 +132,27 @@ export function ReaderShell({
       }
     }
   }, [pathname, pendingNav, router]);
+
+  const handlePrefetchHome = useCallback(() => {
+    router.prefetch("/");
+  }, [router]);
+
+  const handleSwipeBack = useCallback(() => {
+    clearLastActiveArticleId();
+    if (pendingNav !== null) {
+      setPendingNav(null);
+      router.replace("/");
+      return;
+    }
+    router.push("/");
+  }, [pendingNav, router]);
+
+  useSwipeBack({
+    targetRef: mainRef,
+    enabled: showArticlePane,
+    onSwipeStart: handlePrefetchHome,
+    onNavigateBack: handleSwipeBack,
+  });
 
   // Cold-start auto-resume: if the user closed the site while reading an article
   // and returns to "/", jump straight back to that article (where scroll resume

@@ -6,12 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SidebarArticle } from "@/db/articles";
 
 let currentPathname = "/";
+const routerPush = vi.fn();
 const routerReplace = vi.fn();
 const routerPrefetch = vi.fn();
 
 vi.mock("next/navigation", () => ({
   usePathname: () => currentPathname,
   useRouter: () => ({
+    push: routerPush,
     replace: routerReplace,
     prefetch: routerPrefetch,
   }),
@@ -92,6 +94,7 @@ describe("ReaderShell pending navigation lifecycle", () => {
 
   beforeEach(() => {
     currentPathname = "/";
+    routerPush.mockReset();
     routerReplace.mockReset();
     routerPrefetch.mockReset();
     window.localStorage.clear();
@@ -276,5 +279,136 @@ describe("ReaderShell pending navigation lifecycle", () => {
     });
 
     expect(getArticleProgress(1)?.ratio).toBe(0.75);
+  });
+
+  it("navigates back to / and clears last active article on a rightward swipe on mobile", async () => {
+    vi.useFakeTimers();
+    const originalMatchMedia = window.matchMedia;
+    const originalInnerWidth = window.innerWidth;
+
+    try {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: 390,
+      });
+      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes("max-width: 767px"),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+
+      await renderAt("/read/1", "Article 1 Body");
+      expect(getLastActiveArticleId()).toBe(1);
+
+      const main = container.querySelector("main")!;
+      const makeTouch = (clientX: number, clientY: number) =>
+        ({ identifier: 1, clientX, clientY }) as Touch;
+
+      const dispatchTouch = (
+        type: string,
+        touches: Touch[],
+        changedTouches: Touch[] = touches
+      ) => {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "touches", { value: touches });
+        Object.defineProperty(event, "changedTouches", { value: changedTouches });
+        main.dispatchEvent(event);
+      };
+
+      await act(async () => {
+        dispatchTouch("touchstart", [makeTouch(24, 240)]);
+        vi.advanceTimersByTime(20);
+        dispatchTouch("touchmove", [makeTouch(60, 244)]);
+        vi.advanceTimersByTime(30);
+        dispatchTouch("touchmove", [makeTouch(220, 248)]);
+        dispatchTouch("touchend", [], [makeTouch(220, 248)]);
+        vi.advanceTimersByTime(260);
+      });
+
+      expect(routerPrefetch).toHaveBeenCalledWith("/");
+      expect(routerPush).toHaveBeenCalledWith("/");
+      expect(getLastActiveArticleId()).toBeNull();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: originalInnerWidth,
+      });
+      vi.useRealTimers();
+    }
+  });
+
+  it("ignores swipe-back on desktop viewports and on vertical mobile scrolls", async () => {
+    vi.useFakeTimers();
+    const originalMatchMedia = window.matchMedia;
+
+    try {
+      // Desktop viewport: matchMedia(max-width: 767px) returns false.
+      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+
+      await renderAt("/read/1", "Article 1 Body");
+      const main = container.querySelector("main")!;
+      const makeTouch = (clientX: number, clientY: number) =>
+        ({ identifier: 1, clientX, clientY }) as Touch;
+      const dispatchTouch = (
+        type: string,
+        touches: Touch[],
+        changedTouches: Touch[] = touches
+      ) => {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "touches", { value: touches });
+        Object.defineProperty(event, "changedTouches", { value: changedTouches });
+        main.dispatchEvent(event);
+      };
+
+      await act(async () => {
+        dispatchTouch("touchstart", [makeTouch(24, 240)]);
+        vi.advanceTimersByTime(20);
+        dispatchTouch("touchmove", [makeTouch(220, 244)]);
+        dispatchTouch("touchend", [], [makeTouch(220, 244)]);
+        vi.advanceTimersByTime(260);
+      });
+      expect(routerPush).not.toHaveBeenCalled();
+
+      // Mobile viewport with vertical scroll must not navigate back.
+      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes("max-width: 767px"),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+
+      await act(async () => {
+        dispatchTouch("touchstart", [makeTouch(120, 400)]);
+        vi.advanceTimersByTime(20);
+        dispatchTouch("touchmove", [makeTouch(130, 320)]);
+        vi.advanceTimersByTime(20);
+        dispatchTouch("touchmove", [makeTouch(260, 220)]);
+        dispatchTouch("touchend", [], [makeTouch(260, 220)]);
+        vi.advanceTimersByTime(260);
+      });
+      expect(routerPush).not.toHaveBeenCalled();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+      vi.useRealTimers();
+    }
   });
 });
