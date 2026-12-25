@@ -94,7 +94,6 @@ describe("SidebarSwipeRow", () => {
     const onToggleRead = vi.fn();
     const onToggleSaved = vi.fn();
     const onSelectArticle = vi.fn();
-    const onHeldOpenChange = vi.fn();
 
     await act(async () => {
       root.render(
@@ -104,7 +103,6 @@ describe("SidebarSwipeRow", () => {
           isRead={false}
           isSaved={false}
           isOfflineUnavailable={false}
-          onHeldOpenChange={onHeldOpenChange}
           onPrefetchIntent={vi.fn()}
           onSelectArticle={onSelectArticle}
           onToggleRead={onToggleRead}
@@ -127,7 +125,6 @@ describe("SidebarSwipeRow", () => {
 
     expect(onToggleRead).not.toHaveBeenCalled();
     expect(onSelectArticle).not.toHaveBeenCalled();
-    expect(onHeldOpenChange).toHaveBeenLastCalledWith(101, true);
     expect(container.querySelector("li")?.getAttribute("data-open-side")).toBe(
       "left"
     );
@@ -281,5 +278,62 @@ describe("SidebarSwipeRow", () => {
     expect(onOfflineUnavailableSelect).toHaveBeenCalledTimes(1);
     expect(onOfflineUnavailableSelect).toHaveBeenCalledWith(ARTICLE);
     expect(onSelectArticle).not.toHaveBeenCalled();
+  });
+
+  it("closes a held-open row imperatively when a sibling row starts swiping", async () => {
+    const secondArticle: SidebarArticle = {
+      ...ARTICLE,
+      id: 102,
+      url: "https://example.com/102",
+      title: "Second Quiet Interface",
+    };
+
+    await act(async () => {
+      root.render(
+        <>
+          <SidebarSwipeRow
+            article={ARTICLE}
+            isSelected={false}
+            isRead={false}
+            isSaved={false}
+            isOfflineUnavailable={false}
+            onPrefetchIntent={vi.fn()}
+            onToggleRead={vi.fn()}
+            onToggleSaved={vi.fn()}
+          />
+          <SidebarSwipeRow
+            article={secondArticle}
+            isSelected={false}
+            isRead={false}
+            isSaved={false}
+            isOfflineUnavailable={false}
+            onPrefetchIntent={vi.fn()}
+            onToggleRead={vi.fn()}
+            onToggleSaved={vi.fn()}
+          />
+        </>
+      );
+    });
+
+    const rows = container.querySelectorAll<HTMLLIElement>("li");
+    const firstSurface = rows[0].querySelector<HTMLDivElement>(":scope > div")!;
+    const secondSurface = rows[1].querySelector<HTMLDivElement>(":scope > div")!;
+
+    await act(async () => {
+      firstSurface.dispatchEvent(createTouchEvent("touchstart", 20, 100));
+      firstSurface.dispatchEvent(createTouchEvent("touchmove", 36, 101));
+      firstSurface.dispatchEvent(createTouchEvent("touchmove", 108, 102));
+      firstSurface.dispatchEvent(createTouchEvent("touchend", 108, 102));
+    });
+    expect(rows[0].getAttribute("data-open-side")).toBe("left");
+
+    await act(async () => {
+      secondSurface.dispatchEvent(createTouchEvent("touchstart", 20, 180));
+      secondSurface.dispatchEvent(createTouchEvent("touchmove", 36, 181));
+      secondSurface.dispatchEvent(createTouchEvent("touchmove", 108, 182));
+      secondSurface.dispatchEvent(createTouchEvent("touchend", 108, 182));
+    });
+    expect(rows[0].getAttribute("data-open-side")).toBeNull();
+    expect(rows[1].getAttribute("data-open-side")).toBe("left");
   });
 });

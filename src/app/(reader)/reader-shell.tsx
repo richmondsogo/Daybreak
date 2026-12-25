@@ -2,6 +2,7 @@
 
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { MotionConfig } from "motion/react";
 import { Sidebar } from "./sidebar";
 import { ReadStateProvider, useReadState } from "./read-state-context";
 import { SavedStateProvider, useSavedState } from "./saved-state-context";
@@ -180,6 +181,7 @@ function ReaderShellContent({
   const { isOnline, isArticleCached } = useOffline();
   const isArticle = isArticlePath(pathname);
   const activeArticleId = parseArticleIdFromPath(pathname);
+  const shellRef = useRef<HTMLDivElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
   const sidebarRef = useRef<HTMLElement | null>(null);
   const scrimRef = useRef<HTMLDivElement | null>(null);
@@ -190,7 +192,6 @@ function ReaderShellContent({
   const [offlineNoticeArticle, setOfflineNoticeArticle] =
     useState<SidebarArticle | null>(null);
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
-  const [isSwipeBackActive, setIsSwipeBackActive] = useState(false);
   const [exitingFromPath, setExitingFromPath] = useState<string | null>(null);
   const [prevPathname, setPrevPathname] = useState(pathname);
 
@@ -204,9 +205,6 @@ function ReaderShellContent({
     }
     if (exitingFromPath !== null) {
       setExitingFromPath(null);
-    }
-    if (isSwipeBackActive) {
-      setIsSwipeBackActive(false);
     }
   }
 
@@ -336,18 +334,12 @@ function ReaderShellContent({
   }, [pathname, pendingNav, router]);
 
   const handleSwipeBackStart = useCallback(() => {
-    setIsSwipeBackActive(true);
     if (isOnline) {
       router.prefetch("/");
     }
   }, [isOnline, router]);
 
-  const handleSwipeBackEnd = useCallback(() => {
-    setIsSwipeBackActive(false);
-  }, []);
-
   const handleSwipeBack = useCallback(() => {
-    setIsSwipeBackActive(false);
     if (activeOfflineNotice !== null) {
       setOfflineNoticeArticle(null);
       return;
@@ -357,8 +349,6 @@ function ReaderShellContent({
     if (hadPending) {
       setPendingNav(null);
     }
-    // Always keep the already-revealed sidebar on screen immediately with zero
-    // skeleton or blank-screen flash while Next.js completes the route change to "/".
     if (pathname !== "/") {
       setExitingFromPath(pathname);
     }
@@ -371,11 +361,11 @@ function ReaderShellContent({
 
   useSwipeBack({
     targetRef: mainRef,
+    shellRef,
     underlayRef: sidebarRef,
     scrimRef,
     enabled: showArticlePane && !quickJumpOpen,
     onSwipeStart: handleSwipeBackStart,
-    onSwipeEnd: handleSwipeBackEnd,
     onNavigateBack: handleSwipeBack,
   });
 
@@ -409,7 +399,6 @@ function ReaderShellContent({
     router.replace(articlePath(lastId));
   }, [articles, isOnline, pathname, router]);
 
-  // Clear last active article when browser Back returns to "/".
   useEffect(() => {
     const handlePopState = () => {
       if (window.location.pathname === "/") {
@@ -422,8 +411,6 @@ function ReaderShellContent({
     };
   }, []);
 
-  // Track last active article for cold-start resume, and clear it whenever the
-  // user explicitly navigates back from an article to "/".
   useEffect(() => {
     const previousPath = prevCommittedPathRef.current;
     prevCommittedPathRef.current = pathname;
@@ -461,11 +448,9 @@ function ReaderShellContent({
     };
   }, [showArticlePane]);
 
-  // Scroll management and saved position restoration.
   useEffect(() => {
     const main = mainRef.current;
 
-    // Feed view, offline notice, or in-flight skeleton: restore feed scroll or reset to top.
     if (
       activeArticleId === null ||
       pendingArticle !== null ||
@@ -515,8 +500,6 @@ function ReaderShellContent({
       window.scrollTo({ top: 0, behavior: "instant" });
     }
 
-    // Re-apply saved ratio if async images shift layout right after mount,
-    // stopping immediately on any user scroll/input or after the settle window.
     let resizeObserver: ResizeObserver | undefined;
     let settleTimerId: number | undefined;
 
@@ -643,7 +626,11 @@ function ReaderShellContent({
         onCloseQuickJump={handleCloseQuickJump}
         onNavigateToArticle={handleKeyboardNavigateArticle}
       />
-      <div className="relative flex min-h-dvh md:h-dvh w-full overflow-x-clip md:overflow-hidden bg-background">
+      <div
+        ref={shellRef}
+        data-swipe-back="false"
+        className="group/shell relative flex min-h-dvh md:h-dvh w-full overflow-x-clip md:overflow-hidden bg-background"
+      >
         <Sidebar
           asideRef={sidebarRef}
           articles={articles}
@@ -656,30 +643,22 @@ function ReaderShellContent({
           onOpenQuickJump={handleOpenQuickJump}
           className={
             showArticlePane
-              ? isSwipeBackActive
-                ? "flex fixed inset-0 z-0 overflow-hidden pointer-events-none md:static md:z-auto md:pointer-events-auto"
-                : "hidden md:flex"
+              ? "hidden md:flex max-md:group-data-[swipe-back=true]/shell:flex max-md:group-data-[swipe-back=true]/shell:fixed max-md:group-data-[swipe-back=true]/shell:inset-0 max-md:group-data-[swipe-back=true]/shell:z-0 max-md:group-data-[swipe-back=true]/shell:overflow-hidden max-md:group-data-[swipe-back=true]/shell:pointer-events-none"
               : "flex"
           }
         />
-        {showArticlePane && isSwipeBackActive ? (
-          <div
-            ref={scrimRef}
-            aria-hidden="true"
-            style={{ opacity: 0.28 }}
-            className="pointer-events-none fixed inset-0 z-[5] bg-background md:hidden"
-          />
-        ) : null}
+        <div
+          ref={scrimRef}
+          aria-hidden="true"
+          style={{ opacity: 0 }}
+          className="pointer-events-none fixed inset-0 z-[5] hidden bg-background max-md:group-data-[swipe-back=true]/shell:block"
+        />
         <main
           ref={mainRef}
           className={`${
             showArticlePane ? "flex" : "hidden md:flex"
           } relative z-10 flex-1 flex-col min-w-0 md:h-full md:overflow-y-auto overflow-x-clip md:overflow-x-hidden md:overscroll-y-contain bg-background
-            ${
-              isSwipeBackActive
-                ? "border-l border-border/60 shadow-[-12px_0_32px_rgba(0,0,0,0.18)] dark:shadow-[-16px_0_40px_rgba(0,0,0,0.65)] md:border-l-0 md:shadow-none"
-                : ""
-            }
+            max-md:group-data-[swipe-back=true]/shell:border-l max-md:group-data-[swipe-back=true]/shell:border-border/60 max-md:group-data-[swipe-back=true]/shell:shadow-[-12px_0_32px_rgba(0,0,0,0.18)] dark:max-md:group-data-[swipe-back=true]/shell:shadow-[-16px_0_40px_rgba(0,0,0,0.65)]
             [scrollbar-width:thin] [scrollbar-color:transparent_transparent]
             hover:[scrollbar-color:var(--border)_transparent]
             [&::-webkit-scrollbar]:w-1.5
@@ -715,12 +694,16 @@ export function ReaderShell({
   articles: SidebarArticle[];
 }) {
   return (
-    <ReadStateProvider>
-      <SavedStateProvider>
-        <OfflineProvider articles={articles}>
-          <ReaderShellContent articles={articles}>{children}</ReaderShellContent>
-        </OfflineProvider>
-      </SavedStateProvider>
-    </ReadStateProvider>
+    <MotionConfig reducedMotion="user">
+      <ReadStateProvider>
+        <SavedStateProvider>
+          <OfflineProvider articles={articles}>
+            <ReaderShellContent articles={articles}>
+              {children}
+            </ReaderShellContent>
+          </OfflineProvider>
+        </SavedStateProvider>
+      </ReadStateProvider>
+    </MotionConfig>
   );
 }

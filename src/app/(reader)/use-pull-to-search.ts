@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type RefObject } from "react";
+import { animate, type AnimationPlaybackControlsWithThen } from "motion/react";
 import { hapticConfirm, hapticTick } from "@/lib/haptics";
 import {
   applyPullRubberBand,
@@ -10,12 +11,12 @@ import {
   shouldOpenQuickJumpOnPullRelease,
   type PullSearchLock,
 } from "@/lib/pullToSearch";
-import { animateSpring, type SpringAnimationHandle } from "@/lib/spring";
 import {
   computeSwipeVelocity,
   hasActiveTextSelection,
   type SwipeSample,
 } from "@/lib/swipeBack";
+import { closeAnyOpenSwipeRow } from "@/lib/swipeRowRegistry";
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
@@ -45,7 +46,6 @@ export interface UsePullToSearchOptions {
   listRef: RefObject<HTMLElement | null>;
   indicatorRef: RefObject<HTMLElement | null>;
   enabled: boolean;
-  onPullStart?: () => void;
   onOpenSearch: () => void;
 }
 
@@ -59,13 +59,12 @@ export function usePullToSearch({
   listRef,
   indicatorRef,
   enabled,
-  onPullStart,
   onOpenSearch,
 }: UsePullToSearchOptions): void {
-  const callbacksRef = useRef({ onPullStart, onOpenSearch });
+  const onOpenSearchRef = useRef(onOpenSearch);
   useEffect(() => {
-    callbacksRef.current = { onPullStart, onOpenSearch };
-  }, [onPullStart, onOpenSearch]);
+    onOpenSearchRef.current = onOpenSearch;
+  }, [onOpenSearch]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -82,7 +81,7 @@ export function usePullToSearch({
     let lock: PullSearchLock = "pending";
     let samples: SwipeSample[] = [];
     let wasArmed = false;
-    let activeSpring: SpringAnimationHandle | null = null;
+    let activeAnim: AnimationPlaybackControlsWithThen | null = null;
 
     const paintPull = (pullY: number) => {
       currentPullY = pullY;
@@ -105,27 +104,31 @@ export function usePullToSearch({
         indicator.style.transform = reducedMotion
           ? ""
           : `translate3d(0, ${shiftY.toFixed(2)}px, 0) scale(${scale.toFixed(3)})`;
-        indicator.dataset.armed = armed ? "true" : "false";
+        if (indicator.dataset.armed !== (armed ? "true" : "false")) {
+          indicator.dataset.armed = armed ? "true" : "false";
+        }
       }
     };
 
     const springBack = (velocityY = 0) => {
-      activeSpring?.stop();
-      activeSpring = null;
+      activeAnim?.stop();
+      activeAnim = null;
 
       if (prefersReducedMotion() || currentPullY <= 0.5) {
         paintPull(0);
         return;
       }
 
-      activeSpring = animateSpring({
-        from: currentPullY,
-        to: 0,
+      activeAnim = animate(currentPullY, 0, {
+        type: "spring",
+        visualDuration: 0.28,
+        bounce: 0.06,
         velocity: velocityY,
-        config: { dampingRatio: 0.92, response: 0.28 },
+        restDelta: 0.5,
+        restSpeed: 5,
         onUpdate: paintPull,
         onComplete: () => {
-          activeSpring = null;
+          activeAnim = null;
           paintPull(0);
         },
       });
@@ -158,10 +161,9 @@ export function usePullToSearch({
         return;
       }
 
-      if (activeSpring) {
-        const live = activeSpring.stop();
-        activeSpring = null;
-        currentPullY = Math.max(0, live.value);
+      if (activeAnim) {
+        activeAnim.stop();
+        activeAnim = null;
       }
 
       const touch = event.touches[0];
@@ -209,7 +211,7 @@ export function usePullToSearch({
         }
         lockOffsetY = dy;
         list.style.willChange = "transform";
-        callbacksRef.current.onPullStart?.();
+        closeAnyOpenSwipeRow();
       }
 
       if (lock !== "pull") return;
@@ -256,7 +258,7 @@ export function usePullToSearch({
       if (shouldOpen) {
         hapticConfirm();
         springBack(velocityY * 0.2);
-        callbacksRef.current.onOpenSearch();
+        onOpenSearchRef.current();
         return;
       }
 
@@ -278,8 +280,8 @@ export function usePullToSearch({
     });
 
     return () => {
-      activeSpring?.stop();
-      activeSpring = null;
+      activeAnim?.stop();
+      activeAnim = null;
       paintPull(0);
       container.removeEventListener("touchstart", handleTouchStart);
       container.removeEventListener("touchmove", handleTouchMove);

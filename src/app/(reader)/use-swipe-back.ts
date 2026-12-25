@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, type RefObject } from "react";
+import { animate, type AnimationPlaybackControlsWithThen } from "motion/react";
 import { hapticConfirm, hapticTick } from "@/lib/haptics";
-import { animateSpring, type SpringAnimationHandle } from "@/lib/spring";
 import {
   computeSwipeVelocity,
   detectSwipeDirection,
@@ -22,11 +22,11 @@ const MAX_UNDERLAY_SCRIM_OPACITY = 0.26;
 
 export interface UseSwipeBackOptions {
   targetRef: RefObject<HTMLElement | null>;
+  shellRef?: RefObject<HTMLElement | null>;
   underlayRef?: RefObject<HTMLElement | null>;
   scrimRef?: RefObject<HTMLElement | null>;
   enabled: boolean;
   onSwipeStart?: () => void;
-  onSwipeEnd?: () => void;
   onNavigateBack: () => void;
 }
 
@@ -50,22 +50,28 @@ function prefersReducedMotion(): boolean {
 
 export function useSwipeBack({
   targetRef,
+  shellRef,
   underlayRef,
   scrimRef,
   enabled,
   onSwipeStart,
-  onSwipeEnd,
   onNavigateBack,
 }: UseSwipeBackOptions): void {
-  const callbacksRef = useRef({ onSwipeStart, onSwipeEnd, onNavigateBack });
+  const callbacksRef = useRef({ onSwipeStart, onNavigateBack });
   useEffect(() => {
-    callbacksRef.current = { onSwipeStart, onSwipeEnd, onNavigateBack };
-  }, [onSwipeStart, onSwipeEnd, onNavigateBack]);
+    callbacksRef.current = { onSwipeStart, onNavigateBack };
+  }, [onSwipeStart, onNavigateBack]);
 
   useEffect(() => {
     const el = targetRef.current;
+    const setShellSwipeAttr = (active: boolean) => {
+      if (shellRef?.current) {
+        shellRef.current.dataset.swipeBack = active ? "true" : "false";
+      }
+    };
+
     if (!enabled || !el) {
-      // Safe to clear parked styles once the article pane is actually hidden.
+      setShellSwipeAttr(false);
       if (el) {
         el.style.transform = "";
         el.style.opacity = "";
@@ -82,7 +88,7 @@ export function useSwipeBack({
       return;
     }
 
-    // Ensure freshly mounted/shown article pane is clean and visible.
+    setShellSwipeAttr(false);
     el.style.visibility = "";
     el.style.transform = "";
     el.style.opacity = "";
@@ -98,12 +104,13 @@ export function useSwipeBack({
     let samples: SwipeSample[] = [];
     let isCommitting = false;
     let wasArmed = false;
-    let activeSpring: SpringAnimationHandle | null = null;
+    let activeAnim: AnimationPlaybackControlsWithThen | null = null;
 
     const measureViewportWidth = () =>
       Math.max(window.innerWidth || el.clientWidth || 375, 1);
 
     const clearStyles = () => {
+      setShellSwipeAttr(false);
       el.style.transform = "";
       el.style.opacity = "";
       el.style.visibility = "";
@@ -118,8 +125,7 @@ export function useSwipeBack({
     };
 
     const parkOffscreenForExit = () => {
-      // Keep the article pane parked offscreen & hidden until React finishes
-      // switching showArticlePane -> false so it never snaps back or flashes a skeleton.
+      setShellSwipeAttr(false);
       el.style.transform = "translate3d(100%, 0, 0)";
       el.style.visibility = "hidden";
       el.style.willChange = "";
@@ -143,26 +149,26 @@ export function useSwipeBack({
         el.style.opacity = String(1 - progress * 0.35);
       } else {
         el.style.transform =
-          dragX > 0 ? `translate3d(${dragX}px, 0, 0)` : "";
+          dragX > 0 ? `translate3d(${dragX.toFixed(2)}px, 0, 0)` : "";
         el.style.opacity = "";
       }
 
       if (underlayRef?.current && !reducedMotion) {
         const shiftPct = -UNDERLAY_PARALLAX_PERCENT * (1 - progress);
-        underlayRef.current.style.transform = `translate3d(${shiftPct}%, 0, 0)`;
+        underlayRef.current.style.transform = `translate3d(${shiftPct.toFixed(2)}%, 0, 0)`;
       }
       if (scrimRef?.current) {
-        scrimRef.current.style.opacity = String(
-          MAX_UNDERLAY_SCRIM_OPACITY * (1 - progress)
-        );
+        scrimRef.current.style.opacity = (
+          MAX_UNDERLAY_SCRIM_OPACITY *
+          (1 - progress)
+        ).toFixed(3);
       }
     };
 
-    const cancelSpring = () => {
-      if (activeSpring) {
-        const state = activeSpring.stop();
-        activeSpring = null;
-        currentDragX = Math.max(0, state.value);
+    const cancelAnim = () => {
+      if (activeAnim) {
+        activeAnim.stop();
+        activeAnim = null;
       }
       isCommitting = false;
     };
@@ -179,25 +185,25 @@ export function useSwipeBack({
     };
 
     const snapBack = (velocity = 0) => {
-      cancelSpring();
+      cancelAnim();
       if (prefersReducedMotion() || currentDragX <= 0.5) {
         currentDragX = 0;
         clearStyles();
-        callbacksRef.current.onSwipeEnd?.();
         return;
       }
 
-      activeSpring = animateSpring({
-        from: currentDragX,
-        to: 0,
+      activeAnim = animate(currentDragX, 0, {
+        type: "spring",
+        visualDuration: 0.27,
+        bounce: 0,
         velocity,
-        config: { dampingRatio: 0.94, response: 0.28 },
+        restDelta: 0.5,
+        restSpeed: 5,
         onUpdate: paintFrame,
         onComplete: () => {
-          activeSpring = null;
+          activeAnim = null;
           currentDragX = 0;
           clearStyles();
-          callbacksRef.current.onSwipeEnd?.();
         },
       });
     };
@@ -222,9 +228,8 @@ export function useSwipeBack({
         return;
       }
 
-      const wasRunning = activeSpring !== null || isCommitting;
-      if (wasRunning) {
-        cancelSpring();
+      if (activeAnim !== null || isCommitting) {
+        cancelAnim();
       }
 
       const touch = event.touches[0];
@@ -235,7 +240,8 @@ export function useSwipeBack({
       baseOffsetX = Math.max(0, currentDragX);
       lockOffsetX = 0;
       lock = baseOffsetX > 0 ? "horizontal" : "pending";
-      wasArmed = baseOffsetX >= cachedViewportWidth * SWIPE_COMMIT_DISTANCE_RATIO;
+      wasArmed =
+        baseOffsetX >= cachedViewportWidth * SWIPE_COMMIT_DISTANCE_RATIO;
       samples = [{ x: touch.clientX, t: performance.now() }];
     };
 
@@ -269,6 +275,8 @@ export function useSwipeBack({
           return;
         }
         lockOffsetX = dx;
+        // Reveal underlay purely via CSS attribute — 0 React re-renders on Sidebar!
+        setShellSwipeAttr(true);
         el.style.willChange = "transform";
         if (underlayRef?.current) {
           underlayRef.current.style.willChange = "transform";
@@ -282,8 +290,7 @@ export function useSwipeBack({
         event.preventDefault();
       }
 
-      const now = performance.now();
-      samples.push({ x: touch.clientX, t: now });
+      samples.push({ x: touch.clientX, t: performance.now() });
       if (samples.length > 8) {
         samples.shift();
       }
@@ -343,27 +350,22 @@ export function useSwipeBack({
       const finishExit = () => {
         if (didCompleteExit) return;
         didCompleteExit = true;
-        activeSpring?.stop();
-        activeSpring = null;
+        activeAnim?.stop();
+        activeAnim = null;
         isCommitting = false;
         currentDragX = 0;
         parkOffscreenForExit();
         callbacksRef.current.onNavigateBack();
       };
 
-      activeSpring = animateSpring({
-        from: finalDragX,
-        to: width,
+      activeAnim = animate(finalDragX, width, {
+        type: "spring",
+        visualDuration: 0.24,
+        bounce: 0,
         velocity: Math.min(Math.max(velocity, 520), 2800),
-        config: {
-          dampingRatio: 1.0,
-          response: 0.24,
-          restDelta: 1.5,
-          restSpeed: 20,
-        },
+        restDelta: 0.5,
+        restSpeed: 5,
         onUpdate: (value) => {
-          // As soon as the article sheet clears the right viewport edge, complete
-          // immediately rather than letting high-velocity momentum overshoot offscreen.
           if (value >= width - 1) {
             paintFrame(width);
             finishExit();
@@ -391,13 +393,12 @@ export function useSwipeBack({
     el.addEventListener("touchcancel", handleTouchCancel, { passive: true });
 
     return () => {
-      cancelSpring();
+      cancelAnim();
       currentDragX = 0;
-      // Do NOT un-park if we are exiting; the !enabled branch cleans styles once hidden.
       el.removeEventListener("touchstart", handleTouchStart);
       el.removeEventListener("touchmove", handleTouchMove);
       el.removeEventListener("touchend", handleTouchEnd);
       el.removeEventListener("touchcancel", handleTouchCancel);
     };
-  }, [enabled, scrimRef, targetRef, underlayRef]);
+  }, [enabled, scrimRef, shellRef, targetRef, underlayRef]);
 }

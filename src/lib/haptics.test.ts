@@ -5,10 +5,9 @@ import {
   hapticHold,
   hapticImpact,
   hapticTick,
-  resetHapticsDomForTests,
 } from "./haptics";
 
-describe("haptics (web-haptics integration)", () => {
+describe("haptics (synchronous Android vibrate + iOS switch)", () => {
   const originalMaxTouchPoints = Object.getOwnPropertyDescriptor(
     navigator,
     "maxTouchPoints"
@@ -19,7 +18,6 @@ describe("haptics (web-haptics integration)", () => {
   );
 
   afterEach(() => {
-    resetHapticsDomForTests();
     if (originalVibrate) {
       Object.defineProperty(navigator, "vibrate", originalVibrate);
     } else {
@@ -40,7 +38,32 @@ describe("haptics (web-haptics integration)", () => {
     vi.restoreAllMocks();
   });
 
-  it("initializes web-haptics native switch control with appearance:auto on touch devices without vibrate", () => {
+  it("fires tuned navigator.vibrate patterns synchronously on touch Android browsers", () => {
+    Object.defineProperty(navigator, "maxTouchPoints", {
+      configurable: true,
+      value: 5,
+    });
+    const vibrateMock = vi.fn(() => true);
+    Object.defineProperty(navigator, "vibrate", {
+      configurable: true,
+      writable: true,
+      value: vibrateMock,
+    });
+
+    expect(hapticTick()).toBe(true);
+    expect(vibrateMock).toHaveBeenLastCalledWith(14);
+
+    expect(hapticHold()).toBe(true);
+    expect(vibrateMock).toHaveBeenLastCalledWith(18);
+
+    expect(hapticConfirm()).toBe(true);
+    expect(vibrateMock).toHaveBeenLastCalledWith(24);
+
+    expect(hapticImpact()).toBe(true);
+    expect(vibrateMock).toHaveBeenLastCalledWith([18, 45, 24]);
+  });
+
+  it("synchronously clicks and cleans up a hidden iOS <input switch> label when vibrate is unavailable", () => {
     Object.defineProperty(navigator, "maxTouchPoints", {
       configurable: true,
       value: 5,
@@ -51,19 +74,16 @@ describe("haptics (web-haptics integration)", () => {
       value: undefined,
     });
 
-    expect(hapticTick()).toBe(true);
-    expect(hapticHold()).toBe(true);
+    const clickSpy = vi.spyOn(HTMLLabelElement.prototype, "click");
     expect(hapticConfirm()).toBe(true);
-    expect(hapticImpact()).toBe(true);
-
-    const switchInput = document.querySelector<HTMLInputElement>(
-      'label input[type="checkbox"][switch]'
-    );
-    expect(switchInput).not.toBeNull();
-    expect(switchInput?.closest("label")).not.toBeNull();
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+    // Ephemeral switch node is removed immediately after synchronous click
+    expect(
+      document.querySelector('input[type="checkbox"][switch]')
+    ).toBeNull();
   });
 
-  it("no-ops on non-touch desktop environments without injecting DOM nodes", () => {
+  it("no-ops on non-touch desktop environments", () => {
     Object.defineProperty(navigator, "maxTouchPoints", {
       configurable: true,
       value: 0,
@@ -74,9 +94,8 @@ describe("haptics (web-haptics integration)", () => {
       value: undefined,
     });
 
+    const clickSpy = vi.spyOn(HTMLLabelElement.prototype, "click");
     expect(hapticTick()).toBe(false);
-    expect(
-      document.querySelector('label input[type="checkbox"][switch]')
-    ).toBeNull();
+    expect(clickSpy).not.toHaveBeenCalled();
   });
 });
