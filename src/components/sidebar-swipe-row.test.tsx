@@ -191,10 +191,15 @@ describe("SidebarSwipeRow", () => {
       const rightTray = container.querySelector<HTMLDivElement>(
         'li > div > div:nth-child(2)'
       )!;
+      const saveBtn = container.querySelector<HTMLButtonElement>(
+        'button[data-swipe-action="save"]'
+      )!;
       expect(rightTray.getAttribute("data-full-armed")).toBe("true");
-      expect(rightTray.getAttribute("data-inverted")).toBe("true");
-      expect(rightTray.className).toContain("bg-foreground");
-      expect(rightTray.className).toContain("text-background");
+      expect(rightTray.getAttribute("data-activated")).toBe("true");
+      expect(rightTray.className).toContain("bg-muted");
+      expect(rightTray.className).not.toContain("bg-foreground");
+      // Save button shifts by half of (offsetX + 88) to stay centered in the revealed area
+      expect(saveBtn.style.transform).toMatch(/^translate3d\(-\d+(\.\d+)?px, 0, 0\)$/);
 
       await act(async () => {
         rowSurface.dispatchEvent(createTouchEvent("touchend", 60, 102));
@@ -204,10 +209,7 @@ describe("SidebarSwipeRow", () => {
       expect(onToggleSaved).toHaveBeenCalledWith(101);
       expect(onToggleRead).not.toHaveBeenCalled();
 
-      // Holds brief inverted confirmation beat, then closes cleanly
-      const saveBtn = container.querySelector<HTMLButtonElement>(
-        'button[data-swipe-action="save"]'
-      )!;
+      // Holds brief confirmation beat, then closes cleanly
       expect(saveBtn.getAttribute("data-confirmed")).toBe("true");
 
       await act(async () => {

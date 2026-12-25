@@ -81,10 +81,15 @@ function SidebarInner({
   const internalAsideRef = useRef<HTMLElement | null>(null);
   const resolvedAsideRef = asideRef ?? internalAsideRef;
   const listRef = useRef<HTMLUListElement | null>(null);
-  const pullIndicatorRef = useRef<HTMLDivElement | null>(null);
-  const pullLineRef = useRef<HTMLSpanElement | null>(null);
+  const pullIndicatorRef = useRef<HTMLSpanElement | null>(null);
+  const wordmarkLinkRef = useRef<HTMLAnchorElement | null>(null);
   const headerPullDragRef = useRef<HTMLDivElement | null>(null);
   const headerDragHandleRef = useRef<HapticDragHandle | null>(null);
+
+  const setWordmarkRef = useCallback((node: HTMLAnchorElement | null) => {
+    wordmarkLinkRef.current = node;
+    return attachHapticTrigger(node);
+  }, []);
 
   const prewarmImage = useCallback((url?: string | null) => {
     if (!url || typeof window === "undefined") {
@@ -195,23 +200,86 @@ function SidebarInner({
     headerDragHandleRef.current?.trigger();
   }, []);
 
+  const handlePullCommit = useCallback(() => {
+    headerDragHandleRef.current?.complete();
+  }, []);
+
   useEffect(() => {
-    const handle = attachHapticDrag(headerPullDragRef.current);
+    const surface = headerPullDragRef.current;
+    const handle = attachHapticDrag(surface);
     headerDragHandleRef.current = handle;
+
+    if (!surface) {
+      return () => {
+        handle.destroy();
+        headerDragHandleRef.current = null;
+      };
+    }
+
+    // Preserve tapping the `daybreak` wordmark when the iOS drag switch covers
+    // the full mobile sticky header bar.
+    let tapStartX = 0;
+    let tapStartY = 0;
+    let tapCandidate = false;
+
+    const handleHeaderTouchStart = (event: TouchEvent) => {
+      if (event.touches.length !== 1) {
+        tapCandidate = false;
+        return;
+      }
+      const wordmark = wordmarkLinkRef.current;
+      if (!wordmark) {
+        tapCandidate = false;
+        return;
+      }
+      const touch = event.touches[0];
+      const rect = wordmark.getBoundingClientRect();
+      tapStartX = touch.clientX;
+      tapStartY = touch.clientY;
+      tapCandidate =
+        touch.clientX >= rect.left - 8 &&
+        touch.clientX <= rect.right + 8 &&
+        touch.clientY >= rect.top - 8 &&
+        touch.clientY <= rect.bottom + 8;
+    };
+
+    const handleHeaderTouchEnd = (event: TouchEvent) => {
+      if (!tapCandidate) return;
+      tapCandidate = false;
+      const touch = event.changedTouches[0];
+      if (!touch) return;
+      if (
+        Math.hypot(touch.clientX - tapStartX, touch.clientY - tapStartY) < 10
+      ) {
+        handle.setArmed(true);
+        onResetPending?.();
+        router.push("/");
+      }
+    };
+
+    surface.addEventListener("touchstart", handleHeaderTouchStart, {
+      passive: true,
+    });
+    surface.addEventListener("touchend", handleHeaderTouchEnd, {
+      passive: true,
+    });
+
     return () => {
+      surface.removeEventListener("touchstart", handleHeaderTouchStart);
+      surface.removeEventListener("touchend", handleHeaderTouchEnd);
       handle.destroy();
       headerDragHandleRef.current = null;
     };
-  }, []);
+  }, [onResetPending, router]);
 
   usePullToSearch({
     containerRef: resolvedAsideRef,
     listRef,
     indicatorRef: pullIndicatorRef,
-    progressLineRef: pullLineRef,
     enabled: Boolean(pullToSearchEnabled && onOpenQuickJump),
     onArmedChange: handlePullArmedChange,
     onThresholdCross: handlePullThresholdCross,
+    onCommit: handlePullCommit,
     onOpenSearch: handlePullOpenSearch,
   });
 
@@ -295,48 +363,41 @@ function SidebarInner({
     >
       <div className="sticky top-0 z-20 flex min-h-[calc(3.5rem+env(safe-area-inset-top,0px))] items-center justify-between gap-2 px-8 pt-[env(safe-area-inset-top,0px)] border-b bg-background shrink-0">
         <Link
-          ref={attachHapticTrigger}
+          ref={setWordmarkRef}
           href="/"
           onClick={onResetPending}
           onNavigate={onResetPending}
-          className="relative z-10 inline-block rounded-sm transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-80 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground"
+          className="relative inline-block rounded-sm transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-80 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground"
         >
           <Wordmark>{APP_NAME}</Wordmark>
         </Link>
         <div
           ref={headerPullDragRef}
           aria-hidden="true"
-          className="absolute inset-y-0 left-[128px] right-0 md:hidden"
+          className="pointer-events-none absolute inset-0 z-10 md:hidden"
         />
         {!isOnline ? (
-          <Meta role="status" aria-live="polite" className="relative z-10 shrink-0">
+          <Meta role="status" aria-live="polite" className="relative shrink-0">
             Offline
           </Meta>
         ) : null}
       </div>
 
       <div className="relative flex flex-1 flex-col md:min-h-0">
-        {/* Quiet pull-down search cue (invisible at rest, snaps crisp on arm) */}
+        {/* Quiet pull-down search cue (invisible at rest, sharpens on arm) */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-16 items-center justify-center select-none"
         >
-          <div
+          <span
             ref={pullIndicatorRef}
             data-armed="false"
             style={{ opacity: 0 }}
-            className="inline-flex flex-col items-center gap-1.5 text-muted-foreground transition-colors duration-150 data-[armed=true]:text-foreground"
+            className="inline-flex items-center gap-1.5 text-muted-foreground transition-colors duration-150 data-[armed=true]:text-foreground"
           >
-            <span className="inline-flex items-center gap-1.5">
-              <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-              <Meta className="text-current">Search</Meta>
-            </span>
-            <span
-              ref={pullLineRef}
-              style={{ opacity: 0, transform: "scaleX(0)" }}
-              className="h-px w-8 origin-center bg-foreground"
-            />
-          </div>
+            <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+            <Meta className="text-current">Search</Meta>
+          </span>
         </div>
 
         <ul

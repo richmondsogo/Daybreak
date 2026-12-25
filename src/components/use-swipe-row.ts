@@ -6,11 +6,13 @@ import {
   type AnimationPlaybackControlsWithThen,
 } from "motion/react";
 import {
+  attachHapticDrag,
   attachHapticTrigger,
   hapticConfirm,
   hapticHold,
   hapticImpact,
   hapticTick,
+  type HapticDragHandle,
 } from "@/lib/haptics";
 import {
   computeSwipeVelocity,
@@ -19,7 +21,6 @@ import {
 } from "@/lib/swipeBack";
 import {
   applyRowRubberBand,
-  computeRowRevealProgress,
   detectRowSwipeAxis,
   isRowFullSwipeArmed,
   isRowHoldArmed,
@@ -35,6 +36,10 @@ import {
   closeAnyOpenSwipeRow,
   releaseOpenSwipeRow,
 } from "@/lib/swipeRowRegistry";
+import {
+  paintSwipeRowFrame,
+  type SwipeRowPaintState,
+} from "./swipe-row-painter";
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 const TAP_CONFIRM_BEAT_MS = 320;
@@ -64,11 +69,14 @@ function prefersReducedMotion(): boolean {
 }
 
 /**
- * Self-contained two-stage swipe controller for Daybreak sidebar rows:
- * - Stage 1 (short swipe): reveals a quiet recessed well and holds at ±88px.
- * - Stage 2 (long swipe past threshold): snaps the well to inverted high-contrast
- *   ink (`bg-foreground text-background`), elastically pulls the action cue to
- *   the row's inner edge, and commits on release with a crisp confirmation beat.
+ * Two-stage swipe controller for Daybreak sidebar rows:
+ * - Stage 1 (short swipe): reveals a recessed monochrome well and holds at ±88px.
+ * - Stage 2 (long swipe): centers Read/Save in the middle of the revealed strip,
+ *   lifts the well to crisp tonal charcoal (`bg-muted` + inset hairline), morphs
+ *   the icon with a spring pop, and commits on release with a confirmation beat.
+ * - Attaches iOS 27 `attachHapticDrag` dynamically while a row is held open so
+ *   continuing into a long swipe fires real Taptic ticks on threshold + completion
+ *   without ever blocking native vertical scrolling on closed rows.
  */
 export function useSwipeRow({
   articleId,
@@ -101,14 +109,11 @@ export function useSwipeRow({
   const openSideRef = useRef<SwipeRowOpenSide>("closed");
   const fullArmedSideRef = useRef<"left" | "right" | null>(null);
   const activeAnimRef = useRef<AnimationPlaybackControlsWithThen | null>(null);
-  const cueAnimsRef = useRef<{
-    left: AnimationPlaybackControlsWithThen | null;
-    right: AnimationPlaybackControlsWithThen | null;
-  }>({ left: null, right: null });
-  const cueXRef = useRef({ left: 0, right: 0 });
-  const edgeSnappedRef = useRef({ left: false, right: false });
-  const activeTraySideRef = useRef<"none" | "left" | "right">("none");
-  const displacedRef = useRef(false);
+  const rowDragHandleRef = useRef<HapticDragHandle | null>(null);
+  const paintStateRef = useRef<SwipeRowPaintState>({
+    activeTraySide: "none",
+    displaced: false,
+  });
   const confirmTimerRef = useRef<number | undefined>(undefined);
   const suppressClickUntilRef = useRef(0);
 
@@ -128,20 +133,29 @@ export function useSwipeRow({
     statusRef.current = { isRead, isSaved };
   }, [isRead, isSaved]);
 
+  // Dynamically attach iOS drag haptics ONLY while this row is held open so
+  // vertical feed scrolling on closed rows stays 100% native ProMotion.
+  useEffect(() => {
+    if (openSide === "closed") {
+      rowDragHandleRef.current?.destroy();
+      rowDragHandleRef.current = null;
+      return;
+    }
+    const fg = foregroundRef.current;
+    if (!fg) return;
+    const handle = attachHapticDrag(fg);
+    rowDragHandleRef.current = handle;
+    return () => {
+      handle.destroy();
+      rowDragHandleRef.current = null;
+    };
+  }, [openSide]);
+
   const clearConfirmTimer = useCallback(() => {
     if (confirmTimerRef.current !== undefined) {
       window.clearTimeout(confirmTimerRef.current);
       confirmTimerRef.current = undefined;
     }
-  }, []);
-
-  const stopAllAnimations = useCallback(() => {
-    activeAnimRef.current?.stop();
-    activeAnimRef.current = null;
-    cueAnimsRef.current.left?.stop();
-    cueAnimsRef.current.left = null;
-    cueAnimsRef.current.right?.stop();
-    cueAnimsRef.current.right = null;
   }, []);
 
   const setFullArmed = useCallback((next: "left" | "right" | null) => {
@@ -150,71 +164,20 @@ export function useSwipeRow({
     setFullArmedSide(next);
   }, []);
 
-  const resetEdgeCues = useCallback(() => {
-    edgeSnappedRef.current = { left: false, right: false };
-    cueXRef.current = { left: 0, right: 0 };
-    cueAnimsRef.current.left?.stop();
-    cueAnimsRef.current.left = null;
-    cueAnimsRef.current.right?.stop();
-    cueAnimsRef.current.right = null;
-    if (leftCueRef.current) leftCueRef.current.style.transform = "";
-    if (rightCueRef.current) rightCueRef.current.style.transform = "";
-    setFullArmed(null);
-  }, [setFullArmed]);
-
   const paintRow = useCallback((offsetX: number) => {
-    currentDragXRef.current = offsetX;
-    const fg = foregroundRef.current;
-    const leftTray = leftTrayRef.current;
-    const rightTray = rightTrayRef.current;
-    const leftContent = leftContentRef.current;
-    const rightContent = rightContentRef.current;
-
-    const isDisplaced = Math.abs(offsetX) >= 0.25;
-    if (displacedRef.current !== isDisplaced) {
-      displacedRef.current = isDisplaced;
-      if (fg) fg.dataset.displaced = isDisplaced ? "true" : "false";
-    }
-
-    if (!isDisplaced) {
-      currentDragXRef.current = 0;
-      if (fg) fg.style.transform = "";
-      if (activeTraySideRef.current !== "none") {
-        if (leftTray) leftTray.style.opacity = "0";
-        if (rightTray) rightTray.style.opacity = "0";
-        activeTraySideRef.current = "none";
-      }
-      if (leftContent) {
-        leftContent.style.opacity = "0";
-        leftContent.style.transform = "scale(0.86)";
-      }
-      if (rightContent) {
-        rightContent.style.opacity = "0";
-        rightContent.style.transform = "scale(0.86)";
-      }
-      return;
-    }
-
-    if (fg) fg.style.transform = `translate3d(${offsetX.toFixed(2)}px, 0, 0)`;
-
-    const reveal = computeRowRevealProgress(offsetX);
-    const trayOpacity = Math.min(1, Math.abs(offsetX) / 36).toFixed(3);
-    const contentOpacity = Math.min(1, reveal * 1.25).toFixed(3);
-    const contentScale = `scale(${(0.86 + reveal * 0.14).toFixed(3)})`;
-    const side: "left" | "right" = offsetX > 0 ? "left" : "right";
-    const activeTray = side === "left" ? leftTray : rightTray;
-    const otherTray = side === "left" ? rightTray : leftTray;
-    const activeContent = side === "left" ? leftContent : rightContent;
-
-    if (activeTraySideRef.current !== side && otherTray) {
-      otherTray.style.opacity = "0";
-    }
-    activeTraySideRef.current = side;
-    if (activeTray) activeTray.style.opacity = trayOpacity;
-    if (activeContent) {
-      activeContent.style.opacity = contentOpacity;
-      activeContent.style.transform = contentScale;
-    }
+    currentDragXRef.current = paintSwipeRowFrame(
+      offsetX,
+      {
+        foreground: foregroundRef.current,
+        leftTray: leftTrayRef.current,
+        rightTray: rightTrayRef.current,
+        leftCue: leftCueRef.current,
+        rightCue: rightCueRef.current,
+        leftContent: leftContentRef.current,
+        rightContent: rightContentRef.current,
+      },
+      paintStateRef.current
+    );
   }, []);
 
   const runRowSpring = useCallback(
@@ -275,7 +238,7 @@ export function useSwipeRow({
       options?: {
         visualDuration?: number;
         bounce?: number;
-        keepEdgeCue?: boolean;
+        keepArmedVisual?: boolean;
         onSettled?: () => void;
       }
     ) => {
@@ -287,15 +250,15 @@ export function useSwipeRow({
 
       if (nextSide === "closed") {
         releaseOpenSwipeRow(articleId);
-        if (!options?.keepEdgeCue) {
-          resetEdgeCues();
+        if (!options?.keepArmedVisual) {
+          setFullArmed(null);
         }
       } else {
         claimOpenSwipeRow(articleId, () => {
           clearConfirmTimer();
           openSideRef.current = "closed";
           setOpenSide("closed");
-          resetEdgeCues();
+          setFullArmed(null);
           runRowSpring(0, 0, 0.26, 0, () => setConfirmed(null));
         });
       }
@@ -308,7 +271,7 @@ export function useSwipeRow({
         options?.onSettled
       );
     },
-    [articleId, clearConfirmTimer, resetEdgeCues, runRowSpring]
+    [articleId, clearConfirmTimer, runRowSpring, setFullArmed]
   );
 
   const buildConfirmation = useCallback(
@@ -345,9 +308,12 @@ export function useSwipeRow({
     return () => {
       clearConfirmTimer();
       releaseOpenSwipeRow(articleId);
-      stopAllAnimations();
+      activeAnimRef.current?.stop();
+      activeAnimRef.current = null;
+      rowDragHandleRef.current?.destroy();
+      rowDragHandleRef.current = null;
     };
-  }, [articleId, clearConfirmTimer, stopAllAnimations]);
+  }, [articleId, clearConfirmTimer]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -376,52 +342,6 @@ export function useSwipeRow({
       wasHoldArmed = false;
       wasFullArmed = false;
       tickedHoldThisGesture = false;
-    };
-
-    const paintCue = (side: "left" | "right", shiftPx: number) => {
-      cueXRef.current[side] = shiftPx;
-      const cueEl = side === "left" ? leftCueRef.current : rightCueRef.current;
-      if (!cueEl) return;
-      cueEl.style.transform =
-        Math.abs(shiftPx) < 0.25
-          ? ""
-          : `translate3d(${shiftPx.toFixed(2)}px, 0, 0)`;
-    };
-
-    const syncEdgeCue = (
-      side: "left" | "right",
-      offsetX: number,
-      armed: boolean
-    ) => {
-      const targetShift = armed
-        ? side === "left"
-          ? offsetX - SWIPE_ROW_HOLD_OFFSET_PX
-          : offsetX + SWIPE_ROW_HOLD_OFFSET_PX
-        : 0;
-
-      if (armed !== edgeSnappedRef.current[side]) {
-        edgeSnappedRef.current[side] = armed;
-        cueAnimsRef.current[side]?.stop();
-        cueAnimsRef.current[side] = null;
-        if (prefersReducedMotion()) {
-          paintCue(side, targetShift);
-        } else {
-          cueAnimsRef.current[side] = animate(cueXRef.current[side], targetShift, {
-            type: "spring",
-            visualDuration: 0.2,
-            bounce: armed ? 0.22 : 0,
-            restDelta: 0.5,
-            restSpeed: 5,
-            onUpdate: (v) => paintCue(side, v),
-            onComplete: () => {
-              cueAnimsRef.current[side] = null;
-              paintCue(side, targetShift);
-            },
-          });
-        }
-      } else if (armed && cueAnimsRef.current[side] === null) {
-        paintCue(side, targetShift);
-      }
     };
 
     const handleTouchStart = (event: TouchEvent) => {
@@ -515,20 +435,21 @@ export function useSwipeRow({
         tickedHoldThisGesture = true;
       }
       if (fullArmed !== wasFullArmed) {
-        if (fullArmed) hapticConfirm();
-        else hapticTick();
+        rowDragHandleRef.current?.setArmed(fullArmed);
+        if (fullArmed) {
+          rowDragHandleRef.current?.trigger();
+          hapticConfirm();
+        } else {
+          rowDragHandleRef.current?.trigger();
+          hapticTick();
+        }
       }
       wasHoldArmed = holdArmed;
       wasFullArmed = fullArmed;
 
-      const nextArmedSide: "left" | "right" | null = !fullArmed
-        ? null
-        : nextDragX > 0
-          ? "left"
-          : "right";
-      setFullArmed(nextArmedSide);
-      syncEdgeCue("left", nextDragX, nextArmedSide === "left");
-      syncEdgeCue("right", nextDragX, nextArmedSide === "right");
+      setFullArmed(
+        !fullArmed ? null : nextDragX > 0 ? "left" : "right"
+      );
     };
 
     const handleTouchEnd = (event: TouchEvent) => {
@@ -544,7 +465,14 @@ export function useSwipeRow({
       const priorOpenSide = startedOpenSide;
       const alreadyTicked = tickedHoldThisGesture;
       resetGestureState();
-      if (!wasHorizontal) return;
+      if (!wasHorizontal) {
+        if (priorOpenSide !== "closed") {
+          suppressClickUntilRef.current = Date.now() + 400;
+          clearConfirmTimer();
+          springToOffset(0, 0, "closed");
+        }
+        return;
+      }
 
       suppressClickUntilRef.current = Date.now() + 400;
 
@@ -556,6 +484,7 @@ export function useSwipeRow({
       });
 
       if (outcome.type === "commit") {
+        rowDragHandleRef.current?.complete();
         hapticImpact();
         const side: "left" | "right" =
           outcome.action === "read" ? "left" : "right";
@@ -566,17 +495,17 @@ export function useSwipeRow({
         } else {
           callbacksRef.current.onToggleSaved(articleId);
         }
-        syncEdgeCue("left", 0, false);
-        syncEdgeCue("right", 0, false);
         springToOffset(
           side === "left" ? SWIPE_ROW_HOLD_OFFSET_PX : -SWIPE_ROW_HOLD_OFFSET_PX,
           velocity * 0.15,
           side,
-          { visualDuration: 0.18, bounce: 0, keepEdgeCue: true }
+          { visualDuration: 0.18, bounce: 0, keepArmedVisual: true }
         );
         scheduleCloseAfterBeat(FULL_SWIPE_CONFIRM_BEAT_MS, 0);
         return;
       }
+
+      rowDragHandleRef.current?.setArmed(false);
 
       if (outcome.type === "hold") {
         if (priorOpenSide !== outcome.side) {
@@ -584,8 +513,6 @@ export function useSwipeRow({
           else hapticTick();
         }
         setFullArmed(null);
-        syncEdgeCue("left", outcome.offset, false);
-        syncEdgeCue("right", outcome.offset, false);
         springToOffset(outcome.offset, velocity, outcome.side);
         return;
       }
@@ -594,6 +521,7 @@ export function useSwipeRow({
     };
 
     const handleTouchCancel = () => {
+      rowDragHandleRef.current?.setArmed(false);
       if (lock === "horizontal") springToOffset(0, 0, "closed");
       resetGestureState();
     };

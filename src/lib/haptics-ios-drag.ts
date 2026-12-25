@@ -8,6 +8,8 @@ export interface HapticDragHandle {
    * pulls (< 225ms) that finish before WebKit enters switch-drag mode.
    */
   setArmed: (armed: boolean) => void;
+  /** Fires a completion tick when the gesture finishes/commits cleanly. */
+  complete: () => void;
   destroy: () => void;
 }
 
@@ -19,6 +21,7 @@ function noop(): void {}
 export const NOOP_HAPTIC_DRAG_HANDLE: HapticDragHandle = {
   trigger: noop,
   setArmed: noop,
+  complete: noop,
   destroy: noop,
 };
 
@@ -154,6 +157,13 @@ export function mountIosHapticDrag(element: HTMLElement): HapticDragHandle {
     armedForRelease = armed;
   };
 
+  const complete = () => {
+    armedForRelease = true;
+    if (activeTouchController && didFlipThisTouch) {
+      performFlip();
+    }
+  };
+
   const handleTouchEnd = (event: TouchEvent) => {
     const shouldSuppressNativeToggle =
       !activeTouchController ||
@@ -193,6 +203,7 @@ export function mountIosHapticDrag(element: HTMLElement): HapticDragHandle {
   const handle: HapticDragHandle = {
     trigger,
     setArmed,
+    complete,
     destroy: () => {
       if (signal.aborted) return;
       controller.abort();
