@@ -193,6 +193,59 @@ describe("article-video", () => {
       expect(video.muted).toBe(true);
     });
 
+    it("resumes playback when scrubbing a playing video even if pointerup fires on window outside the slider", async () => {
+      await act(async () => {
+        root.render(
+          <ArticleVideo
+            provider="native"
+            canonicalUrl="https://cdn.example.com/long.mp4"
+            embedUrl="https://cdn.example.com/long.mp4"
+          />
+        );
+      });
+
+      const video = container.querySelector("video") as HTMLVideoElement;
+      let pausedState = false;
+      Object.defineProperty(video, "paused", {
+        configurable: true,
+        get: () => pausedState,
+      });
+      Object.defineProperty(video, "duration", {
+        configurable: true,
+        value: 120,
+      });
+      const playMock = vi.fn(() => {
+        pausedState = false;
+        return Promise.resolve();
+      });
+      const pauseMock = vi.fn(() => {
+        pausedState = true;
+      });
+      video.play = playMock;
+      video.pause = pauseMock;
+
+      await act(async () => {
+        video.dispatchEvent(new Event("loadedmetadata"));
+      });
+
+      const seekSlider = container.querySelector(
+        'input[aria-label="Seek video"]'
+      ) as HTMLInputElement;
+      // Long videos scale step sensibly instead of tiny 0.01s increments
+      expect(Number(seekSlider.step)).toBeGreaterThanOrEqual(0.5);
+
+      await act(async () => {
+        seekSlider.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      });
+      expect(pauseMock).toHaveBeenCalledTimes(1);
+
+      // Releasing pointer outside the slider on window still finishes scrub & resumes playback
+      await act(async () => {
+        window.dispatchEvent(new Event("pointerup"));
+      });
+      expect(playMock).toHaveBeenCalledTimes(1);
+    });
+
     it("syncs duration on mount when media metadata is already ready before hydration", async () => {
       const originalDuration = Object.getOwnPropertyDescriptor(
         HTMLMediaElement.prototype,

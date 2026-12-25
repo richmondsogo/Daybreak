@@ -144,6 +144,7 @@ interface DaybreakScrubberProps {
   onChange: (value: number) => void;
   onPointerDown?: () => void;
   onPointerUp?: () => void;
+  onPointerCancel?: () => void;
   className?: string;
 }
 
@@ -167,6 +168,7 @@ function DaybreakScrubber({
   onChange,
   onPointerDown,
   onPointerUp,
+  onPointerCancel,
   className,
 }: DaybreakScrubberProps) {
   const clampedProgress = Math.min(100, Math.max(0, progressPct));
@@ -193,6 +195,7 @@ function DaybreakScrubber({
         aria-valuetext={ariaValueText}
         onPointerDown={onPointerDown}
         onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
         onInput={(event) => onInput(Number(event.currentTarget.value))}
         onChange={(event) => onChange(Number(event.currentTarget.value))}
         className="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
@@ -263,6 +266,8 @@ function DaybreakNativeVideoPlayer({
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
   const isScrubbingRef = React.useRef(false);
+  const wasPlayingBeforeScrubRef = React.useRef(false);
+  const scrubCleanupRef = React.useRef<(() => void) | null>(null);
 
   const [isPlaying, setIsPlaying] = React.useState(false);
   const [isMuted, setIsMuted] = React.useState(false);
@@ -322,6 +327,58 @@ function DaybreakNativeVideoPlayer({
     document.addEventListener("fullscreenchange", handleFsChange);
     return () => document.removeEventListener("fullscreenchange", handleFsChange);
   }, []);
+
+  React.useEffect(() => {
+    return () => {
+      scrubCleanupRef.current?.();
+      scrubCleanupRef.current = null;
+    };
+  }, []);
+
+  const finishScrub = React.useCallback(() => {
+    scrubCleanupRef.current?.();
+    scrubCleanupRef.current = null;
+    if (!isScrubbingRef.current) return;
+    isScrubbingRef.current = false;
+    const shouldResume = wasPlayingBeforeScrubRef.current;
+    wasPlayingBeforeScrubRef.current = false;
+    const v = videoRef.current;
+    if (shouldResume && v && v.paused && !v.ended) {
+      const promise = v.play();
+      if (promise && typeof promise.catch === "function") {
+        promise.catch(() => {});
+      }
+    }
+  }, []);
+
+  const startScrub = React.useCallback(() => {
+    if (isScrubbingRef.current) return;
+    isScrubbingRef.current = true;
+    const v = videoRef.current;
+    if (v && !v.paused && !v.ended) {
+      wasPlayingBeforeScrubRef.current = true;
+      v.pause();
+    } else {
+      wasPlayingBeforeScrubRef.current = false;
+    }
+    const handleGlobalEnd = () => {
+      finishScrub();
+    };
+    window.addEventListener("pointerup", handleGlobalEnd);
+    window.addEventListener("pointercancel", handleGlobalEnd);
+    scrubCleanupRef.current = () => {
+      window.removeEventListener("pointerup", handleGlobalEnd);
+      window.removeEventListener("pointercancel", handleGlobalEnd);
+    };
+  }, [finishScrub]);
+
+  const scrubStep = React.useMemo(() => {
+    if (fps) return 1 / fps;
+    if (duration > 0) {
+      return Math.max(0.05, Number((duration / 200).toFixed(2)));
+    }
+    return 0.05;
+  }, [duration, fps]);
 
   const togglePlay = React.useCallback(() => {
     const v = videoRef.current;
@@ -492,7 +549,11 @@ function DaybreakNativeVideoPlayer({
           onProgress={syncFromVideo}
           onTimeUpdate={syncFromVideo}
           onSeeked={syncFromVideo}
-          onPlay={syncFromVideo}
+          onPlay={() => {
+            isScrubbingRef.current = false;
+            wasPlayingBeforeScrubRef.current = false;
+            syncFromVideo();
+          }}
           onPause={syncFromVideo}
           onEnded={syncFromVideo}
           onVolumeChange={syncFromVideo}
@@ -525,24 +586,17 @@ function DaybreakNativeVideoPlayer({
         <DaybreakScrubber
           min={0}
           max={duration > 0 ? duration : 1}
-          step={fps ? 1 / fps : 0.01}
+          step={scrubStep}
           value={duration > 0 ? Math.min(currentTime, duration) : 0}
           progressPct={progressPct}
           bufferedPct={bufferedPct}
           disabled={duration <= 0}
           ariaLabel="Seek video"
           ariaValueText={statusLabel}
-          onPointerDown={() => {
-            isScrubbingRef.current = true;
-          }}
-          onPointerUp={() => {
-            isScrubbingRef.current = false;
-          }}
-          onInput={(val) => {
-            const v = videoRef.current;
-            if (v && !v.paused) v.pause();
-            seekTo(val);
-          }}
+          onPointerDown={startScrub}
+          onPointerUp={finishScrub}
+          onPointerCancel={finishScrub}
+          onInput={seekTo}
           onChange={seekTo}
         />
 

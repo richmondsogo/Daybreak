@@ -512,6 +512,47 @@ describe("extractArticleContent", () => {
     expect(futureResult.contentMarkdown).toContain(
       '[Video](https://www.techradar.com/videos/demo.mp4 "daybreak-video type=native ratio=2560/1440 loop=1 poster=https%3A%2F%2Fwww.techradar.com%2Fimages%2Fposter.png")'
     );
+
+    const genericFacadesHtml = `<!doctype html><html><body><article>
+      <h1>Indie &amp; Substack Lazy Facades</h1>
+      <p>Two common lazy YouTube wrappers used by WordPress performance plugins and Substack newsletters across modern blogs.</p>
+      <div class="rll-youtube-player" data-id="W4LvgKvMwTY" data-alt="WP Rocket Demo"></div>
+      <div class="youtube-wrap" data-attrs='{"videoId":"AiCSR-BFpL4","startTime":15}'></div>
+      <p>Closing paragraph explaining why lazy facades improve page load speed without hiding embedded talks from readers.</p>
+    </article></body></html>`;
+
+    const facadesResult = extractArticleContent(
+      genericFacadesHtml,
+      "https://newsletter.example.com/p/lazy-facades"
+    );
+    expect(facadesResult.contentMarkdown).toContain(
+      '[WP Rocket Demo](https://www.youtube.com/watch?v=W4LvgKvMwTY "daybreak-video")'
+    );
+    expect(facadesResult.contentMarkdown).toContain(
+      '[Video](https://www.youtube.com/watch?v=AiCSR-BFpL4&t=15s "daybreak-video")'
+    );
+  });
+
+  it("falls back to crosspost links at the top of an essay when a video widget paragraph has no direct link", () => {
+    const crosspostHtml = `<!doctype html><html><body>
+      <div id="postBody">
+        <p><i>Crossposted from <a href="https://lab.example.org/essay">lab.example.org</a>.</i></p>
+        <p>Long introduction explaining cellular mechanics and experimental setup across multiple microscopes and fluorescent dyes.</p>
+        <p>Here is a video showing the simulation running in real time:</p>
+        <div class="iframe-widget" data-iframe-widget-id="abc123"></div>
+        <p>Discussion analyzing the quantitative measurements from the simulation and comparing them against prior literature.</p>
+      </div>
+    </body></html>`;
+
+    const extracted = extractArticleContent(
+      crosspostHtml,
+      "https://www.lesswrong.com/posts/xyz/crossposted-sim",
+      { preserveUnresolvedVideoWidgets: true }
+    );
+    expect(extracted.unresolvedVideoWidgets).toHaveLength(1);
+    expect(extracted.unresolvedVideoWidgets![0].candidateUrls).toEqual([
+      "https://lab.example.org/essay",
+    ]);
   });
 
   it("resolves LessWrong unhydrated iframe-widget & srcdoc base64 videos via external source pages without touching non-video widgets", async () => {
