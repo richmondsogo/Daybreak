@@ -7,6 +7,7 @@ import {
   normalizeDomVideos,
   type UnresolvedVideoWidget,
 } from "./normalizeDomVideos";
+import { parseInlineLatexNodes } from "../lib/remarkInlineMath";
 
 export { normalizeDomVideos, type UnresolvedVideoWidget };
 
@@ -64,7 +65,8 @@ function createTurndownService(): TurndownService {
         return "";
       }
 
-      const parsedRows = directRows.map((tr) => {
+      const occupied = new Map<string, { text: string; alignment: string }>();
+      const parsedRows = directRows.map((tr, rowIdx) => {
         const cellEls = Array.from(tr.children).filter((child) => {
           const tag = child.tagName.toLowerCase();
           return tag === "th" || tag === "td";
@@ -75,7 +77,20 @@ function createTurndownService(): TurndownService {
           (cell) => cell.tagName.toLowerCase() === "th"
         );
 
+        let colIdx = 0;
+        const flushOccupied = () => {
+          while (occupied.has(`${rowIdx}:${colIdx}`)) {
+            const carried = occupied.get(`${rowIdx}:${colIdx}`)!;
+            occupied.delete(`${rowIdx}:${colIdx}`);
+            cells.push(carried.text);
+            alignments.push(carried.alignment);
+            colIdx++;
+          }
+        };
+
         for (const cell of cellEls) {
+          flushOccupied();
+
           const rawMd = cellTurndown.turndown(cell.innerHTML || "");
           const cleanedCell = rawMd
             .replace(/\s*\r?\n\s*/g, " ")
@@ -83,20 +98,32 @@ function createTurndownService(): TurndownService {
             .replace(/^\\-(\d)/, "-$1")
             .trim();
           const colSpanRaw = parseInt(cell.getAttribute("colspan") ?? "1", 10);
-          const span =
+          const colSpan =
             Number.isFinite(colSpanRaw) && colSpanRaw > 1
               ? Math.min(colSpanRaw, 10)
               : 1;
+          const rowSpanRaw = parseInt(cell.getAttribute("rowspan") ?? "1", 10);
+          const rowSpan =
+            Number.isFinite(rowSpanRaw) && rowSpanRaw > 1
+              ? Math.min(rowSpanRaw, 50)
+              : 1;
           const alignment = getAlignmentMarker(cell);
 
-          cells.push(cleanedCell);
-          alignments.push(alignment);
-          for (let i = 1; i < span; i++) {
-            cells.push("");
+          for (let dc = 0; dc < colSpan; dc++) {
+            const cellText = dc === 0 ? cleanedCell : "";
+            cells.push(cellText);
             alignments.push(alignment);
+            for (let dr = 1; dr < rowSpan; dr++) {
+              occupied.set(`${rowIdx + dr}:${colIdx}`, {
+                text: cellText,
+                alignment,
+              });
+            }
+            colIdx++;
           }
         }
 
+        flushOccupied();
         return { cells, alignments, hasHeaderCell };
       });
 
@@ -281,10 +308,53 @@ function cleanBylineText(raw?: string | null): string | undefined {
   return cleaned || undefined;
 }
 
-function decodeMathJaxChtml(container: Element): string {
+function decodeMathJaxGlyph(glyph: Element): string {
+  const cls = glyph.getAttribute("class") ?? "";
+  const hexMatch = cls.match(/\bmjx-c([0-9A-Fa-f]{2,6})\b/);
+  if (!hexMatch) return "";
+  const codePoint = parseInt(hexMatch[1], 16);
+  if (!Number.isFinite(codePoint)) return "";
+  if (codePoint === 0x2212) return "-";
+  return String.fromCodePoint(codePoint);
+}
+
+function appendMathNodesToFragment(
+  document: Document,
+  nodes: ReturnType<typeof parseInlineLatexNodes>,
+  target: Node
+): void {
+  for (const node of nodes) {
+    if (node.type === "text" && node.value) {
+      target.appendChild(document.createTextNode(node.value));
+    } else if (
+      (node.data?.hName === "sup" || node.data?.hName === "sub") &&
+      node.children
+    ) {
+      const el = document.createElement(node.data.hName);
+      appendMathNodesToFragment(document, node.children, el);
+      target.appendChild(el);
+    }
+  }
+}
+
+function decodeMathJaxChtmlToNode(
+  document: Document,
+  container: Element
+): Node | null {
   const aria = container.getAttribute("aria-label")?.replace(/\s+/g, " ").trim();
   if (aria) {
-    return aria;
+    if (aria.includes("\\")) {
+      const parsed = parseInlineLatexNodes(aria);
+      if (parsed.length > 0) {
+        const frag = document.createDocumentFragment();
+        appendMathNodesToFragment(document, parsed, frag);
+        if ((frag.textContent ?? "").trim()) {
+          return frag;
+        }
+      }
+    } else {
+      return document.createTextNode(aria);
+    }
   }
 
   const assistive = container
@@ -292,32 +362,30 @@ function decodeMathJaxChtml(container: Element): string {
     ?.textContent?.replace(/\s+/g, " ")
     .trim();
   if (assistive) {
-    return assistive;
+    return document.createTextNode(assistive);
   }
 
   const chars: string[] = [];
   for (const glyph of Array.from(container.querySelectorAll("mjx-c"))) {
-    const cls = glyph.getAttribute("class") ?? "";
-    const hexMatch = cls.match(/\bmjx-c([0-9A-Fa-f]{2,6})\b/);
-    if (!hexMatch) continue;
-    const codePoint = parseInt(hexMatch[1], 16);
-    if (!Number.isFinite(codePoint)) continue;
-    if (codePoint === 0x2212) {
-      chars.push("-");
-    } else {
-      chars.push(String.fromCodePoint(codePoint));
-    }
+    const ch = decodeMathJaxGlyph(glyph);
+    if (ch) chars.push(ch);
   }
-  return chars.join("").trim();
+  const joined = chars.join("").trim();
+  return joined ? document.createTextNode(joined) : null;
 }
 
 export function normalizeDomMath(document: Document): void {
+  // Strip inline MathJax stylesheet blocks inside `.math-tex` wrappers so CSS rules never leak into text.
+  for (const styleEl of Array.from(document.querySelectorAll(".math-tex style"))) {
+    styleEl.remove();
+  }
+
   // MathJax 3 CHTML renders glyphs via CSS ::before on empty <mjx-c> elements,
   // so Readability/Turndown otherwise drops every formula/number to "".
   for (const container of Array.from(document.querySelectorAll("mjx-container"))) {
-    const decoded = decodeMathJaxChtml(container);
+    const decoded = decodeMathJaxChtmlToNode(document, container);
     if (decoded) {
-      container.parentNode?.replaceChild(document.createTextNode(decoded), container);
+      container.parentNode?.replaceChild(decoded, container);
     }
   }
 
@@ -645,6 +713,54 @@ function extractKottkeWebPost(
   };
 }
 
+function extractLessWrongWebPost(
+  document: Document,
+  sourceUrl: string,
+  options?: ExtractContentOptions
+): {
+  title?: string;
+  byline?: string;
+  contentMarkdown: string;
+  wordCount: number;
+  unresolvedVideoWidgets?: UnresolvedVideoWidget[];
+} | null {
+  let host = "";
+  try {
+    host = new URL(sourceUrl).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+  if (host !== "lesswrong.com" && host !== "www.lesswrong.com") {
+    return null;
+  }
+
+  const postContent = document.querySelector("#postContent");
+  if (!postContent) return null;
+
+  const clone = postContent.cloneNode(true) as Element;
+  for (const el of Array.from(clone.querySelectorAll(".commentOnSelection"))) {
+    el.classList.remove("commentOnSelection");
+  }
+
+  const rawTitle =
+    document.querySelector("h1.PostsPageTitle-root")?.textContent ||
+    document.querySelector('meta[property="og:title"]')?.getAttribute("content") ||
+    document.title ||
+    "";
+  const cleanedTitle =
+    rawTitle.replace(/\s*[|\-–—]\s*LessWrong\s*$/i, "").trim() || undefined;
+
+  const fragment = htmlFragmentToMarkdown(clone.innerHTML, sourceUrl, options);
+  return {
+    title: cleanedTitle,
+    contentMarkdown: fragment.contentMarkdown,
+    wordCount: fragment.wordCount,
+    ...(fragment.unresolvedVideoWidgets
+      ? { unresolvedVideoWidgets: fragment.unresolvedVideoWidgets }
+      : {}),
+  };
+}
+
 export function extractArticleContent(
   html: string,
   sourceUrl: string,
@@ -664,6 +780,13 @@ export function extractArticleContent(
   const kottkePost = extractKottkeWebPost(document, sourceUrl, options);
   if (kottkePost && kottkePost.wordCount > 0) {
     return kottkePost;
+  }
+
+  // LessWrong SSR pages isolate the exact essay body inside `#postContent`; extracting it directly
+  // avoids Readability stripping in-body section headings that match the post title.
+  const lessWrongPost = extractLessWrongWebPost(document, sourceUrl, options);
+  if (lessWrongPost && lessWrongPost.wordCount > 0) {
+    return lessWrongPost;
   }
 
   // 1. Strip inline scripts containing __remixContext or __MIDDLEWARE_STATE__
@@ -782,7 +905,7 @@ export function htmlFragmentToMarkdown(
 
   for (const anchor of document.querySelectorAll("a[href]")) {
     const href = anchor.getAttribute("href");
-    if (!href) continue;
+    if (!href || href.startsWith("#")) continue;
     try {
       anchor.setAttribute("href", new URL(href, baseUrl).toString());
     } catch {
