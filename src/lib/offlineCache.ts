@@ -1,8 +1,8 @@
 import type { NetworkInformationLike } from "./prefetchStrategy";
 import { articlePath, parseArticleIdFromPath } from "./routes";
 
-export const OFFLINE_CACHE_VERSION = "v1";
-export const OFFLINE_SAVED_CACHE = `daybreak-saved-${OFFLINE_CACHE_VERSION}`;
+export const OFFLINE_SAVED_CACHE = "daybreak-saved-v1";
+export const OFFLINE_CACHE_VERSION = "v2";
 export const OFFLINE_PAGES_CACHE = `daybreak-pages-${OFFLINE_CACHE_VERSION}`;
 export const OFFLINE_RSC_CACHE = `daybreak-rsc-${OFFLINE_CACHE_VERSION}`;
 export const OFFLINE_STATIC_CACHE = `daybreak-static-${OFFLINE_CACHE_VERSION}`;
