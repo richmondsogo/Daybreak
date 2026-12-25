@@ -112,6 +112,10 @@ describe("ReaderShell pending navigation lifecycle", () => {
     window.localStorage.clear();
     resetBrowserReadStateForTests();
     resetBrowserSavedStateForTests();
+    Object.defineProperty(window, "scrollY", {
+      configurable: true,
+      value: 0,
+    });
     window.scrollTo = vi.fn();
     Element.prototype.scrollTo = vi.fn();
     container = document.createElement("div");
@@ -342,7 +346,7 @@ describe("ReaderShell pending navigation lifecycle", () => {
         vi.advanceTimersByTime(30);
         dispatchTouch("touchmove", [makeTouch(220, 248)]);
         dispatchTouch("touchend", [], [makeTouch(220, 248)]);
-        vi.advanceTimersByTime(260);
+        vi.advanceTimersByTime(500);
       });
 
       expect(routerPrefetch).toHaveBeenCalledWith("/");
@@ -591,7 +595,7 @@ describe("ReaderShell pending navigation lifecycle", () => {
       });
 
       expect(container.querySelector("main")?.textContent).toContain(
-        "Available when you're back online."
+        "Not saved offline."
       );
       expect(container.querySelector('main [aria-busy="true"]')).toBeNull();
 
@@ -605,7 +609,7 @@ describe("ReaderShell pending navigation lifecycle", () => {
       });
       expect(container.querySelector('aside [role="status"]')).toBeNull();
       expect(container.querySelector("main")?.textContent).not.toContain(
-        "Available when you're back online."
+        "Not saved offline."
       );
     } finally {
       if (originalOnLine) {
@@ -617,5 +621,100 @@ describe("ReaderShell pending navigation lifecycle", () => {
         });
       }
     }
+  });
+
+  it("opens Quick Jump when pulling down from the top of the feed and never auto-resumes when offline", async () => {
+    const originalOnLine = Object.getOwnPropertyDescriptor(
+      window.navigator,
+      "onLine"
+    );
+
+    try {
+      // Offline mount on "/" must NOT redirect back to lastActiveArticleId
+      setLastActiveArticleId(1);
+      Object.defineProperty(window.navigator, "onLine", {
+        configurable: true,
+        value: false,
+      });
+      await renderAt("/", "Homescreen");
+      expect(routerReplace).not.toHaveBeenCalled();
+
+      // Pull down from top of feed opens Quick Jump
+      const feedUl = container.querySelector<HTMLUListElement>("aside ul")!;
+      const feedBody = feedUl.parentElement!;
+      const makeTouch = (clientX: number, clientY: number) =>
+        ({ identifier: 1, clientX, clientY }) as Touch;
+      const dispatchTouch = (
+        type: string,
+        touches: Touch[],
+        changedTouches: Touch[] = touches
+      ) => {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "touches", { value: touches });
+        Object.defineProperty(event, "changedTouches", { value: changedTouches });
+        feedBody.dispatchEvent(event);
+      };
+
+      await act(async () => {
+        dispatchTouch("touchstart", [makeTouch(180, 120)]);
+        dispatchTouch("touchmove", [makeTouch(180, 145)]);
+        dispatchTouch("touchmove", [makeTouch(180, 320)]);
+        dispatchTouch("touchend", [], [makeTouch(180, 320)]);
+      });
+
+      expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    } finally {
+      if (originalOnLine) {
+        Object.defineProperty(window.navigator, "onLine", originalOnLine);
+      } else {
+        Object.defineProperty(window.navigator, "onLine", {
+          configurable: true,
+          value: true,
+        });
+      }
+    }
+  });
+
+  it("opens Daybreak desktop context menu on sidebar row right-click and preserves native menu on Shift+Right-Click", async () => {
+    await renderAt("/", "Homescreen");
+    const firstRowLink = container.querySelector<HTMLAnchorElement>(
+      'aside li[data-article-id="1"] a'
+    )!;
+
+    // Shift+Right-Click leaves native browser context menu unblocked
+    const shiftEvent = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      shiftKey: true,
+      clientX: 120,
+      clientY: 140,
+    });
+    await act(async () => {
+      firstRowLink.dispatchEvent(shiftEvent);
+    });
+    expect(shiftEvent.defaultPrevented).toBe(false);
+    expect(document.body.querySelector('[role="menu"]')).toBeNull();
+
+    // Plain Right-Click opens Daybreak context menu
+    const plainEvent = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: 120,
+      clientY: 140,
+    });
+    await act(async () => {
+      firstRowLink.dispatchEvent(plainEvent);
+    });
+    expect(plainEvent.defaultPrevented).toBe(true);
+    const items = Array.from(
+      document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')
+    ).map((el) => el.textContent?.trim());
+    expect(items).toEqual([
+      "Open in new tab",
+      "Open original",
+      "Copy link",
+      "Mark as read",
+      "Save",
+    ]);
   });
 });

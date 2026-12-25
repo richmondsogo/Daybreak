@@ -115,11 +115,12 @@ function QuickJumpModal({
   const clampedIndex =
     results.length > 0 ? Math.min(selectedIndex, results.length - 1) : 0;
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
+    inputRef.current?.focus();
     const frame = window.requestAnimationFrame(() => {
       inputRef.current?.focus();
     });
@@ -204,6 +205,7 @@ function QuickJumpModal({
           />
           <Input
             ref={inputRef}
+            autoFocus
             type="text"
             value={query}
             onChange={(event) => {

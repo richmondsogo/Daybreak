@@ -62,12 +62,9 @@ export function OfflineArticleNotice({
 
       <div className="max-w-md">
         <SectionLabel as="h2" className="block mb-2.5 text-foreground">
-          Available when you&apos;re back online.
+          Not saved offline.
         </SectionLabel>
-        <Meta as="p">
-          This article hasn&apos;t been cached on this device yet. Cached
-          articles remain readable in your list.
-        </Meta>
+        <Meta as="p">Reconnect to read this one.</Meta>
       </div>
     </article>
   );

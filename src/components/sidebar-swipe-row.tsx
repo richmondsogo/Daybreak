@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Bookmark, Check, Circle } from "lucide-react";
 import type { SidebarArticle } from "@/db/articles";
@@ -10,25 +10,27 @@ import {
   Meta,
   UiLabelSmall,
 } from "@/components/ui/typography";
+import { hapticConfirm, hapticImpact, hapticTick } from "@/lib/haptics";
 import { articlePath } from "@/lib/routes";
+import { animateSpring, type SpringAnimationHandle } from "@/lib/spring";
 import {
   computeSwipeVelocity,
   hasActiveTextSelection,
-  parseTranslateX,
   type SwipeSample,
 } from "@/lib/swipeBack";
 import {
   applyRowRubberBand,
   computeRowRevealProgress,
   detectRowSwipeAxis,
-  isRowSwipeArmed,
-  resolveRowSwipeCommit,
-  SWIPE_ROW_SNAP_BACK_MS,
+  isRowFullSwipeArmed,
+  isRowHoldArmed,
+  resolveRowSwipeRelease,
+  SWIPE_ROW_HOLD_OFFSET_PX,
   type SwipeRowAxisLock,
+  type SwipeRowOpenSide,
 } from "@/lib/swipeRow";
 import { cn } from "@/lib/utils";
 
-const EASE_OUT_QUART = "cubic-bezier(0.23, 1, 0.32, 1)";
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
 function prefersReducedMotion(): boolean {
@@ -41,25 +43,16 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia(REDUCED_MOTION_QUERY).matches;
 }
 
-function triggerSubtleHaptic(): void {
-  if (
-    typeof navigator !== "undefined" &&
-    typeof navigator.vibrate === "function"
-  ) {
-    try {
-      navigator.vibrate(8);
-    } catch {
-      // Ignore vibration errors on restricted contexts.
-    }
-  }
-}
-
 export interface SidebarSwipeRowProps {
   article: SidebarArticle;
   isSelected: boolean;
   isRead: boolean;
   isSaved: boolean;
   isOfflineUnavailable: boolean;
+  isHeldOpen?: boolean;
+  isContextOpen?: boolean;
+  onSwipeStart?: (id: number) => void;
+  onHeldOpenChange?: (id: number, open: boolean) => void;
   onPrefetchIntent: (href: string, thumbnailUrl?: string | null) => void;
   onSelectArticle?: (article: SidebarArticle) => void;
   onOfflineUnavailableSelect?: (article: SidebarArticle) => void;
@@ -73,6 +66,10 @@ export function SidebarSwipeRow({
   isRead,
   isSaved,
   isOfflineUnavailable,
+  isHeldOpen = false,
+  isContextOpen = false,
+  onSwipeStart,
+  onHeldOpenChange,
   onPrefetchIntent,
   onSelectArticle,
   onOfflineUnavailableSelect,
@@ -83,16 +80,129 @@ export function SidebarSwipeRow({
   const foregroundRef = useRef<HTMLDivElement | null>(null);
   const leftTrayRef = useRef<HTMLDivElement | null>(null);
   const rightTrayRef = useRef<HTMLDivElement | null>(null);
-  const leftCueRef = useRef<HTMLSpanElement | null>(null);
-  const rightCueRef = useRef<HTMLSpanElement | null>(null);
+  const leftCueRef = useRef<HTMLButtonElement | null>(null);
+  const rightCueRef = useRef<HTMLButtonElement | null>(null);
   const suppressClickUntilRef = useRef(0);
 
-  const callbacksRef = useRef({ onToggleRead, onToggleSaved });
+  const springRef = useRef<SpringAnimationHandle | null>(null);
+  const currentOffsetRef = useRef(0);
+  const openSideRef = useRef<SwipeRowOpenSide>("closed");
+  const [openSide, setOpenSide] = useState<SwipeRowOpenSide>("closed");
+
+  const callbacksRef = useRef({
+    onToggleRead,
+    onToggleSaved,
+    onSwipeStart,
+    onHeldOpenChange,
+  });
   useEffect(() => {
-    callbacksRef.current = { onToggleRead, onToggleSaved };
-  }, [onToggleRead, onToggleSaved]);
+    callbacksRef.current = {
+      onToggleRead,
+      onToggleSaved,
+      onSwipeStart,
+      onHeldOpenChange,
+    };
+  }, [onToggleRead, onToggleSaved, onSwipeStart, onHeldOpenChange]);
 
   const articleId = article.id;
+
+  const paintOffset = useCallback((offsetX: number, rowWidth = 360) => {
+    currentOffsetRef.current = offsetX;
+    const foreground = foregroundRef.current;
+    if (!foreground) return;
+
+    const reducedMotion = prefersReducedMotion();
+    const progress = computeRowRevealProgress(offsetX);
+    const holdArmed = isRowHoldArmed(offsetX);
+    const fullArmed = isRowFullSwipeArmed(offsetX, rowWidth);
+
+    if (offsetX === 0) {
+      foreground.style.transform = "";
+      foreground.style.willChange = "";
+    } else if (!reducedMotion) {
+      foreground.style.transform = `translate3d(${offsetX}px, 0, 0)`;
+    }
+
+    if (leftTrayRef.current) {
+      leftTrayRef.current.style.opacity = offsetX > 0 ? String(progress) : "0";
+      leftTrayRef.current.dataset.fullArmed =
+        offsetX > 0 && fullArmed ? "true" : "false";
+    }
+    if (rightTrayRef.current) {
+      rightTrayRef.current.style.opacity = offsetX < 0 ? String(progress) : "0";
+      rightTrayRef.current.dataset.fullArmed =
+        offsetX < 0 && fullArmed ? "true" : "false";
+    }
+    if (leftCueRef.current) {
+      leftCueRef.current.dataset.armed =
+        offsetX > 0 && holdArmed ? "true" : "false";
+      leftCueRef.current.dataset.fullArmed =
+        offsetX > 0 && fullArmed ? "true" : "false";
+    }
+    if (rightCueRef.current) {
+      rightCueRef.current.dataset.armed =
+        offsetX < 0 && holdArmed ? "true" : "false";
+      rightCueRef.current.dataset.fullArmed =
+        offsetX < 0 && fullArmed ? "true" : "false";
+    }
+  }, []);
+
+  const springToOffset = useCallback(
+    (
+      target: number,
+      velocity = 0,
+      nextSide: SwipeRowOpenSide = target > 0
+        ? "left"
+        : target < 0
+          ? "right"
+          : "closed"
+    ) => {
+      springRef.current?.stop();
+      springRef.current = null;
+
+      openSideRef.current = nextSide;
+      setOpenSide(nextSide);
+      callbacksRef.current.onHeldOpenChange?.(articleId, nextSide !== "closed");
+
+      const rowWidth = containerRef.current?.clientWidth || 360;
+      const from = currentOffsetRef.current;
+
+      if (prefersReducedMotion() || Math.abs(from - target) < 0.5) {
+        paintOffset(target, rowWidth);
+        return;
+      }
+
+      if (foregroundRef.current) {
+        foregroundRef.current.style.willChange = "transform";
+      }
+
+      springRef.current = animateSpring({
+        from,
+        to: target,
+        velocity,
+        config: {
+          dampingRatio: target === 0 ? 0.92 : 0.84,
+          response: 0.27,
+        },
+        onUpdate: (value) => {
+          paintOffset(value, rowWidth);
+        },
+        onComplete: () => {
+          springRef.current = null;
+          paintOffset(target, rowWidth);
+        },
+      });
+    },
+    [articleId, paintOffset]
+  );
+
+  // When the parent sidebar closes this row (another row opened or list scrolled),
+  // smoothly spring back to closed.
+  useEffect(() => {
+    if (!isHeldOpen && openSideRef.current !== "closed") {
+      springToOffset(0, 0, "closed");
+    }
+  }, [isHeldOpen, springToOffset]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -106,39 +216,11 @@ export function SidebarSwipeRow({
     let startY = 0;
     let baseOffsetX = 0;
     let lockOffsetX = 0;
-    let currentDragX = 0;
+    let startedOpenSide: SwipeRowOpenSide = "closed";
     let lock: SwipeRowAxisLock = "pending";
     let samples: SwipeSample[] = [];
-    let wasArmed = false;
-    let snapTimerId: number | undefined;
-
-    const cancelSnapTimer = () => {
-      if (snapTimerId !== undefined) {
-        window.clearTimeout(snapTimerId);
-        snapTimerId = undefined;
-      }
-    };
-
-    const setCueArmed = (el: HTMLSpanElement | null, armed: boolean) => {
-      if (!el) return;
-      el.dataset.armed = armed ? "true" : "false";
-    };
-
-    const clearVisualState = () => {
-      foreground.style.transform = "";
-      foreground.style.transition = "";
-      foreground.style.willChange = "";
-      if (leftTrayRef.current) {
-        leftTrayRef.current.style.opacity = "0";
-        leftTrayRef.current.style.transition = "";
-      }
-      if (rightTrayRef.current) {
-        rightTrayRef.current.style.opacity = "0";
-        rightTrayRef.current.style.transition = "";
-      }
-      setCueArmed(leftCueRef.current, false);
-      setCueArmed(rightCueRef.current, false);
-    };
+    let wasHoldArmed = false;
+    let wasFullArmed = false;
 
     const resetGestureState = () => {
       touchId = null;
@@ -146,71 +228,30 @@ export function SidebarSwipeRow({
       startY = 0;
       baseOffsetX = 0;
       lockOffsetX = 0;
-      currentDragX = 0;
       lock = "pending";
       samples = [];
-      wasArmed = false;
-    };
-
-    const applyDragFrame = (dragX: number, reducedMotion: boolean) => {
-      const progress = computeRowRevealProgress(dragX);
-      const armed = isRowSwipeArmed(dragX);
-
-      if (armed && !wasArmed) {
-        triggerSubtleHaptic();
-      }
-      wasArmed = armed;
-
-      if (reducedMotion) {
-        foreground.style.transform = "";
-      } else {
-        foreground.style.transform = `translate3d(${dragX}px, 0, 0)`;
-      }
-
-      if (leftTrayRef.current) {
-        leftTrayRef.current.style.transition = "";
-        leftTrayRef.current.style.opacity = dragX > 0 ? String(progress) : "0";
-      }
-      if (rightTrayRef.current) {
-        rightTrayRef.current.style.transition = "";
-        rightTrayRef.current.style.opacity = dragX < 0 ? String(progress) : "0";
-      }
-
-      setCueArmed(leftCueRef.current, dragX > 0 && armed);
-      setCueArmed(rightCueRef.current, dragX < 0 && armed);
-    };
-
-    const snapBack = (fromDragX = currentDragX) => {
-      cancelSnapTimer();
-      const reducedMotion = prefersReducedMotion();
-      if (reducedMotion || fromDragX === 0) {
-        clearVisualState();
-        return;
-      }
-
-      foreground.style.transition = `transform ${SWIPE_ROW_SNAP_BACK_MS}ms ${EASE_OUT_QUART}`;
-      foreground.style.transform = "translate3d(0px, 0, 0)";
-      if (leftTrayRef.current) {
-        leftTrayRef.current.style.transition = `opacity ${SWIPE_ROW_SNAP_BACK_MS}ms ${EASE_OUT_QUART}`;
-        leftTrayRef.current.style.opacity = "0";
-      }
-      if (rightTrayRef.current) {
-        rightTrayRef.current.style.transition = `opacity ${SWIPE_ROW_SNAP_BACK_MS}ms ${EASE_OUT_QUART}`;
-        rightTrayRef.current.style.opacity = "0";
-      }
-      setCueArmed(leftCueRef.current, false);
-      setCueArmed(rightCueRef.current, false);
-
-      snapTimerId = window.setTimeout(() => {
-        snapTimerId = undefined;
-        clearVisualState();
-      }, SWIPE_ROW_SNAP_BACK_MS + 20);
+      wasHoldArmed = false;
+      wasFullArmed = false;
     };
 
     const handleTouchStart = (event: TouchEvent) => {
+      // Allow direct taps on the revealed action buttons when held open.
+      if (
+        event.target instanceof Element &&
+        event.target.closest("button[data-swipe-action]")
+      ) {
+        return;
+      }
+
       if (event.touches.length !== 1) {
         if (lock === "horizontal") {
-          snapBack();
+          const target =
+            openSideRef.current === "left"
+              ? SWIPE_ROW_HOLD_OFFSET_PX
+              : openSideRef.current === "right"
+                ? -SWIPE_ROW_HOLD_OFFSET_PX
+                : 0;
+          springToOffset(target, 0, openSideRef.current);
         }
         resetGestureState();
         return;
@@ -220,23 +261,24 @@ export function SidebarSwipeRow({
         return;
       }
 
-      const touch = event.touches[0];
-      const liveTranslateX = parseTranslateX(
-        window.getComputedStyle(foreground).transform
-      );
-      if (snapTimerId !== undefined) {
-        cancelSnapTimer();
-        foreground.style.transition = "";
+      // Interrupt any running spring cleanly at its exact live on-screen offset.
+      if (springRef.current) {
+        const live = springRef.current.stop();
+        springRef.current = null;
+        currentOffsetRef.current = live.value;
       }
 
+      const touch = event.touches[0];
+      const rowWidth = container.clientWidth || 360;
       touchId = touch.identifier;
       startX = touch.clientX;
       startY = touch.clientY;
-      baseOffsetX = liveTranslateX;
+      baseOffsetX = currentOffsetRef.current;
+      startedOpenSide = openSideRef.current;
       lockOffsetX = 0;
-      currentDragX = baseOffsetX;
-      lock = baseOffsetX !== 0 ? "horizontal" : "pending";
-      wasArmed = isRowSwipeArmed(baseOffsetX);
+      lock = "pending";
+      wasHoldArmed = isRowHoldArmed(baseOffsetX);
+      wasFullArmed = isRowFullSwipeArmed(baseOffsetX, rowWidth);
       samples = [{ x: touch.clientX, t: performance.now() }];
     };
 
@@ -245,7 +287,7 @@ export function SidebarSwipeRow({
 
       if (event.touches.length > 1) {
         if (lock === "horizontal") {
-          snapBack();
+          springToOffset(0, 0, "closed");
         }
         resetGestureState();
         return;
@@ -270,8 +312,8 @@ export function SidebarSwipeRow({
           return;
         }
         lockOffsetX = dx;
-        foreground.style.transition = "";
         foreground.style.willChange = "transform";
+        callbacksRef.current.onSwipeStart?.(articleId);
       }
 
       if (lock !== "horizontal") return;
@@ -286,10 +328,24 @@ export function SidebarSwipeRow({
         samples.shift();
       }
 
+      const rowWidth = container.clientWidth || 360;
       const rawDragX = baseOffsetX + (dx - lockOffsetX);
-      const nextDragX = applyRowRubberBand(rawDragX);
-      currentDragX = nextDragX;
-      applyDragFrame(nextDragX, prefersReducedMotion());
+      const nextDragX = applyRowRubberBand(rawDragX, rowWidth);
+
+      const holdArmed = isRowHoldArmed(nextDragX);
+      const fullArmed = isRowFullSwipeArmed(nextDragX, rowWidth);
+
+      // Fire crisp tactile detent ticks when crossing hold or full-swipe thresholds.
+      if (holdArmed && !wasHoldArmed) {
+        hapticTick();
+      }
+      if (fullArmed !== wasFullArmed) {
+        hapticTick();
+      }
+      wasHoldArmed = holdArmed;
+      wasFullArmed = fullArmed;
+
+      paintOffset(nextDragX, rowWidth);
     };
 
     const handleTouchEnd = (event: TouchEvent) => {
@@ -300,8 +356,10 @@ export function SidebarSwipeRow({
       if (!ended) return;
 
       const wasHorizontal = lock === "horizontal";
-      const finalDragX = currentDragX;
+      const finalDragX = currentOffsetRef.current;
       const velocity = computeSwipeVelocity(samples, performance.now());
+      const rowWidth = container.clientWidth || 360;
+      const priorOpenSide = startedOpenSide;
       resetGestureState();
 
       if (!wasHorizontal) {
@@ -310,25 +368,38 @@ export function SidebarSwipeRow({
 
       suppressClickUntilRef.current = Date.now() + 400;
 
-      const committedAction = resolveRowSwipeCommit({
+      const outcome = resolveRowSwipeRelease({
         dragX: finalDragX,
         velocityPxPerSec: velocity,
+        startedOpenSide: priorOpenSide,
+        rowWidth,
       });
 
-      if (committedAction === "read") {
-        callbacksRef.current.onToggleRead(articleId);
-      } else if (committedAction === "save") {
-        callbacksRef.current.onToggleSaved(articleId);
+      if (outcome.type === "commit") {
+        hapticImpact();
+        if (outcome.action === "read") {
+          callbacksRef.current.onToggleRead(articleId);
+        } else {
+          callbacksRef.current.onToggleSaved(articleId);
+        }
+        springToOffset(0, velocity * 0.25, "closed");
+        return;
       }
 
-      snapBack(finalDragX);
+      if (outcome.type === "hold") {
+        if (priorOpenSide !== outcome.side) {
+          hapticTick();
+        }
+        springToOffset(outcome.offset, velocity, outcome.side);
+        return;
+      }
+
+      springToOffset(0, velocity, "closed");
     };
 
     const handleTouchCancel = () => {
       if (lock === "horizontal") {
-        snapBack();
-      } else {
-        clearVisualState();
+        springToOffset(0, 0, "closed");
       }
       resetGestureState();
     };
@@ -345,14 +416,24 @@ export function SidebarSwipeRow({
     });
 
     return () => {
-      cancelSnapTimer();
-      clearVisualState();
+      springRef.current?.stop();
+      springRef.current = null;
       container.removeEventListener("touchstart", handleTouchStart);
       container.removeEventListener("touchmove", handleTouchMove);
       container.removeEventListener("touchend", handleTouchEnd);
       container.removeEventListener("touchcancel", handleTouchCancel);
     };
-  }, [articleId]);
+  }, [articleId, paintOffset, springToOffset]);
+
+  const handleActionClick = (action: "read" | "save") => {
+    hapticConfirm();
+    if (action === "read") {
+      onToggleRead(article.id);
+    } else {
+      onToggleSaved(article.id);
+    }
+    springToOffset(0, 0, "closed");
+  };
 
   const href = articlePath(article.id);
   const TitleComponent = isSelected ? ListItemTitleSelected : ListItemTitle;
@@ -362,6 +443,7 @@ export function SidebarSwipeRow({
     <li
       data-article-id={article.id}
       data-saved={isSaved ? "true" : undefined}
+      data-open-side={openSide !== "closed" ? openSide : undefined}
       data-offline-unavailable={isOfflineUnavailable ? "true" : undefined}
       className="m-0 p-0 scroll-my-3 [content-visibility:auto] [contain-intrinsic-size:auto_68px]"
     >
@@ -369,49 +451,70 @@ export function SidebarSwipeRow({
         ref={containerRef}
         className="relative mx-2 overflow-hidden rounded-lg touch-pan-y"
       >
-        {/* Left action tray (swipe right → toggle Read / Unread) */}
+        {/* Left action tray (swipe right → hold to tap Read/Unread, or full-swipe to commit) */}
         <div
           ref={leftTrayRef}
-          aria-hidden="true"
+          aria-hidden={openSide !== "left"}
+          data-full-armed="false"
           style={{ opacity: 0 }}
-          className="pointer-events-none absolute inset-0 flex items-center justify-start rounded-lg bg-muted/40 px-3.5 select-none"
+          className={cn(
+            "absolute inset-0 flex items-center justify-start rounded-lg bg-muted/40 transition-colors duration-120 data-[full-armed=true]:bg-muted/75 select-none",
+            openSide === "left" ? "pointer-events-auto" : "pointer-events-none"
+          )}
         >
-          <span
+          <button
             ref={leftCueRef}
+            type="button"
+            tabIndex={openSide === "left" ? 0 : -1}
+            data-swipe-action="read"
             data-armed="false"
-            className="inline-flex items-center gap-1.5 text-muted-foreground transition-[color,transform] duration-120 ease-[cubic-bezier(0.23,1,0.32,1)] data-[armed=true]:scale-105 data-[armed=true]:text-foreground motion-reduce:data-[armed=true]:scale-100"
+            data-full-armed="false"
+            aria-label={isRead ? "Mark as unread" : "Mark as read"}
+            onClick={() => handleActionClick("read")}
+            className="flex h-full w-[88px] cursor-pointer flex-col items-center justify-center gap-1 rounded-lg text-muted-foreground transition-[color,transform] duration-120 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.94] data-[armed=true]:text-foreground data-[full-armed=true]:scale-105 motion-reduce:active:scale-100 motion-reduce:data-[full-armed=true]:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {isRead ? (
-              <Circle className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+              <Circle className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
             ) : (
-              <Check className="h-4 w-4 shrink-0" strokeWidth={2} />
+              <Check className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
             )}
             <UiLabelSmall className="text-current">
               {isRead ? "Unread" : "Read"}
             </UiLabelSmall>
-          </span>
+          </button>
         </div>
 
-        {/* Right action tray (swipe left → toggle Save + Offline cache) */}
+        {/* Right action tray (swipe left → hold to tap Save/Unsave, or full-swipe to commit) */}
         <div
           ref={rightTrayRef}
-          aria-hidden="true"
+          aria-hidden={openSide !== "right"}
+          data-full-armed="false"
           style={{ opacity: 0 }}
-          className="pointer-events-none absolute inset-0 flex items-center justify-end rounded-lg bg-muted/40 px-3.5 select-none"
+          className={cn(
+            "absolute inset-0 flex items-center justify-end rounded-lg bg-muted/40 transition-colors duration-120 data-[full-armed=true]:bg-muted/75 select-none",
+            openSide === "right" ? "pointer-events-auto" : "pointer-events-none"
+          )}
         >
-          <span
+          <button
             ref={rightCueRef}
+            type="button"
+            tabIndex={openSide === "right" ? 0 : -1}
+            data-swipe-action="save"
             data-armed="false"
-            className="inline-flex items-center gap-1.5 text-muted-foreground transition-[color,transform] duration-120 ease-[cubic-bezier(0.23,1,0.32,1)] data-[armed=true]:scale-105 data-[armed=true]:text-foreground motion-reduce:data-[armed=true]:scale-100"
+            data-full-armed="false"
+            aria-label={isSaved ? "Remove saved article" : "Save article offline"}
+            onClick={() => handleActionClick("save")}
+            className="flex h-full w-[88px] cursor-pointer flex-col items-center justify-center gap-1 rounded-lg text-muted-foreground transition-[color,transform] duration-120 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.94] data-[armed=true]:text-foreground data-[full-armed=true]:scale-105 motion-reduce:active:scale-100 motion-reduce:data-[full-armed=true]:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <UiLabelSmall className="text-current">
-              {isSaved ? "Unsave" : "Save"}
-            </UiLabelSmall>
             <Bookmark
               className={cn("h-4 w-4 shrink-0", isSaved && "fill-current")}
               strokeWidth={2}
+              aria-hidden="true"
             />
-          </span>
+            <UiLabelSmall className="text-current">
+              {isSaved ? "Unsave" : "Save"}
+            </UiLabelSmall>
+          </button>
         </div>
 
         {/* Sliding foreground row surface */}
@@ -424,6 +527,13 @@ export function SidebarSwipeRow({
               if (Date.now() < suppressClickUntilRef.current) {
                 event.preventDefault();
                 event.stopPropagation();
+                return;
+              }
+              // Tapping a held-open row closes it cleanly instead of navigating.
+              if (openSideRef.current !== "closed") {
+                event.preventDefault();
+                event.stopPropagation();
+                springToOffset(0, 0, "closed");
                 return;
               }
               if (isOfflineUnavailable && onOfflineUnavailableSelect) {
@@ -440,7 +550,9 @@ export function SidebarSwipeRow({
               "block rounded-lg px-4 py-3 transition-[background-color,color,box-shadow,transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.985] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground",
               isSelected
                 ? "bg-muted/60 shadow-elevated"
-                : "hover:bg-muted/40 hover:shadow-elevated",
+                : isContextOpen
+                  ? "bg-muted/40 shadow-elevated"
+                  : "hover:bg-muted/40 hover:shadow-elevated",
               isOfflineUnavailable && !isSelected && "opacity-50"
             )}
           >
