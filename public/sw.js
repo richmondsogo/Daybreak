@@ -1,5 +1,5 @@
-const CACHE_VERSION = "v1";
-const SAVED_CACHE = `daybreak-saved-${CACHE_VERSION}`;
+const SAVED_CACHE = "daybreak-saved-v1";
+const CACHE_VERSION = "v2";
 const PAGES_CACHE = `daybreak-pages-${CACHE_VERSION}`;
 const RSC_CACHE = `daybreak-rsc-${CACHE_VERSION}`;
 const STATIC_CACHE = `daybreak-static-${CACHE_VERSION}`;

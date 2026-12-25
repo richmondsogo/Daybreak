@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { UiLabel } from "@/components/ui/typography";
-import { hapticTick } from "@/lib/haptics";
+import { attachHapticTrigger, hapticTick } from "@/lib/haptics";
 import { clearLastActiveArticleId } from "@/lib/readingProgress";
 import { cn } from "@/lib/utils";
 
@@ -18,13 +18,14 @@ export function BackToFeedLink({
 }: BackToFeedLinkProps) {
   return (
     <Link
+      ref={attachHapticTrigger}
       href="/"
       onClick={() => {
         clearLastActiveArticleId();
         hapticTick();
       }}
       className={cn(
-        "group inline-flex items-center gap-1.5 rounded-sm text-muted-foreground transition-[color,transform] duration-150 hover:text-foreground active:scale-[0.96] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground",
+        "group relative inline-flex items-center gap-1.5 rounded-sm text-muted-foreground transition-[color,transform] duration-150 hover:text-foreground active:scale-[0.96] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground",
         className
       )}
     >

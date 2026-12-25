@@ -11,6 +11,11 @@ import {
   type ArticleContextMenuTarget,
 } from "@/components/article-context-menu";
 import { SidebarSwipeRow } from "@/components/sidebar-swipe-row";
+import {
+  attachHapticDrag,
+  attachHapticTrigger,
+  type HapticDragHandle,
+} from "@/lib/haptics";
 import { hasActiveTextSelection } from "@/lib/swipeBack";
 import { closeAnyOpenSwipeRow } from "@/lib/swipeRowRegistry";
 import { cn } from "@/lib/utils";
@@ -77,6 +82,8 @@ function SidebarInner({
   const resolvedAsideRef = asideRef ?? internalAsideRef;
   const listRef = useRef<HTMLUListElement | null>(null);
   const pullIndicatorRef = useRef<HTMLSpanElement | null>(null);
+  const headerPullDragRef = useRef<HTMLDivElement | null>(null);
+  const headerDragHandleRef = useRef<HapticDragHandle | null>(null);
 
   const prewarmImage = useCallback((url?: string | null) => {
     if (!url || typeof window === "undefined") {
@@ -179,11 +186,25 @@ function SidebarInner({
     onOpenQuickJump?.();
   }, [onOpenQuickJump]);
 
+  const handlePullThresholdCross = useCallback(() => {
+    headerDragHandleRef.current?.trigger();
+  }, []);
+
+  useEffect(() => {
+    const handle = attachHapticDrag(headerPullDragRef.current);
+    headerDragHandleRef.current = handle;
+    return () => {
+      handle.destroy();
+      headerDragHandleRef.current = null;
+    };
+  }, []);
+
   usePullToSearch({
     containerRef: resolvedAsideRef,
     listRef,
     indicatorRef: pullIndicatorRef,
     enabled: Boolean(pullToSearchEnabled && onOpenQuickJump),
+    onThresholdCross: handlePullThresholdCross,
     onOpenSearch: handlePullOpenSearch,
   });
 
@@ -267,13 +288,19 @@ function SidebarInner({
     >
       <div className="sticky top-0 z-20 flex min-h-[calc(3.5rem+env(safe-area-inset-top,0px))] items-center justify-between gap-2 px-8 pt-[env(safe-area-inset-top,0px)] border-b bg-background shrink-0">
         <Link
+          ref={attachHapticTrigger}
           href="/"
           onClick={onResetPending}
           onNavigate={onResetPending}
-          className="inline-block rounded-sm transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-80 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground"
+          className="relative inline-block rounded-sm transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-80 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground"
         >
           <Wordmark>{APP_NAME}</Wordmark>
         </Link>
+        <div
+          ref={headerPullDragRef}
+          aria-hidden="true"
+          className="relative flex-1 self-stretch md:hidden"
+        />
         {!isOnline ? (
           <Meta role="status" aria-live="polite" className="shrink-0">
             Offline

@@ -9,6 +9,7 @@ import {
   ListItemTitleSelected,
   Meta,
 } from "@/components/ui/typography";
+import { attachHapticTrigger, hapticTick, isIosDevice } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 
 const MAX_VISIBLE_RESULTS = 12;
@@ -257,14 +258,20 @@ function QuickJumpModal({
                   className="m-0 p-0 scroll-my-2"
                 >
                   <button
+                    ref={attachHapticTrigger}
                     type="button"
                     onMouseEnter={() => setSelectedIndex(index)}
                     onClick={() => {
+                      hapticTick();
                       onSelect(article);
-                      onClose();
+                      if (isIosDevice()) {
+                        window.setTimeout(onClose, 0);
+                      } else {
+                        onClose();
+                      }
                     }}
                     className={cn(
-                      "block w-full cursor-pointer rounded-lg px-3 py-3 text-left transition-[background-color,color,box-shadow] duration-120 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "relative block w-full cursor-pointer rounded-lg px-3 py-3 text-left transition-[background-color,color,box-shadow] duration-120 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       isSelected
                         ? "bg-muted/80 shadow-elevated"
                         : "hover:bg-muted/50",

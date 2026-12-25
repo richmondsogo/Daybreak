@@ -15,6 +15,7 @@ import {
   UiLabelSmall,
 } from "@/components/ui/typography";
 import {
+  attachHapticTrigger,
   hapticConfirm,
   hapticHold,
   hapticImpact,
@@ -101,6 +102,16 @@ function SidebarSwipeRowInner({
   const leftContentRef = useRef<HTMLSpanElement | null>(null);
   const rightContentRef = useRef<HTMLSpanElement | null>(null);
   const suppressClickUntilRef = useRef(0);
+
+  const setLeftCueRef = useCallback((node: HTMLButtonElement | null) => {
+    leftCueRef.current = node;
+    return attachHapticTrigger(node);
+  }, []);
+
+  const setRightCueRef = useCallback((node: HTMLButtonElement | null) => {
+    rightCueRef.current = node;
+    return attachHapticTrigger(node);
+  }, []);
 
   const rowWidthRef = useRef(360);
   const currentDragXRef = useRef(0);
@@ -540,6 +551,7 @@ function SidebarSwipeRowInner({
 
       if (lock !== "horizontal") return;
 
+      event.stopPropagation();
       if (event.cancelable) {
         event.preventDefault();
       }
@@ -723,14 +735,14 @@ function SidebarSwipeRowInner({
           )}
         >
           <button
-            ref={leftCueRef}
+            ref={setLeftCueRef}
             type="button"
             tabIndex={openSide === "left" ? 0 : -1}
             data-swipe-action="read"
             data-confirmed={readConfirmed ? "true" : "false"}
             aria-label={isRead ? "Mark as unread" : "Mark as read"}
             onClick={() => handleActionClick("read")}
-            className="group flex h-full w-[88px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="group relative flex h-full w-[88px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span
               ref={leftContentRef}
@@ -769,14 +781,14 @@ function SidebarSwipeRowInner({
           )}
         >
           <button
-            ref={rightCueRef}
+            ref={setRightCueRef}
             type="button"
             tabIndex={openSide === "right" ? 0 : -1}
             data-swipe-action="save"
             data-confirmed={saveConfirmed ? "true" : "false"}
             aria-label={isSaved ? "Remove saved article" : "Save article offline"}
             onClick={() => handleActionClick("save")}
-            className="group flex h-full w-[88px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="group relative flex h-full w-[88px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span
               ref={rightContentRef}
@@ -804,6 +816,7 @@ function SidebarSwipeRowInner({
           className="relative z-10 rounded-lg bg-background"
         >
           <Link
+            ref={attachHapticTrigger}
             href={href}
             prefetch={false}
             aria-current={isSelected ? "page" : undefined}
@@ -834,7 +847,7 @@ function SidebarSwipeRowInner({
             }}
             onNavigate={() => onSelectArticle?.(article)}
             className={cn(
-              "block touch-pan-y select-none [-webkit-touch-callout:none] rounded-lg px-4 py-3 transition-[background-color,color,box-shadow,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(pointer:fine)]:active:scale-[0.985] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground",
+              "relative block touch-pan-y select-none [-webkit-touch-callout:none] rounded-lg px-4 py-3 transition-[background-color,color,box-shadow,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(pointer:fine)]:active:scale-[0.985] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground",
               isSelected
                 ? "bg-muted/60 shadow-elevated"
                 : isContextOpen

@@ -5,6 +5,7 @@ import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { Share, X } from "lucide-react";
 import { Meta, UiLabelSmall } from "@/components/ui/typography";
 import { APP_NAME } from "@/lib/brand";
+import { attachHapticTrigger } from "@/lib/haptics";
 import {
   isIosMobileBrowser,
   isStandaloneDisplayMode,
@@ -292,6 +293,7 @@ export function PwaInstallPrompt({ className }: PwaInstallPromptProps) {
         />
 
         <button
+          ref={attachHapticTrigger}
           type="button"
           onClick={persistDismissed}
           aria-label="Dismiss install prompt"
@@ -314,10 +316,11 @@ export function PwaInstallPrompt({ className }: PwaInstallPromptProps) {
                   Read full-screen, even offline.
                 </Meta>
                 <button
+                  ref={attachHapticTrigger}
                   type="button"
                   onClick={handleInstallClick}
                   disabled={isPrompting}
-                  className="inline-flex shrink-0 cursor-pointer items-center rounded-lg bg-foreground px-2.5 py-1 text-background transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--selection)]"
+                  className="relative inline-flex shrink-0 cursor-pointer items-center rounded-lg bg-foreground px-2.5 py-1 text-background transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--selection)]"
                 >
                   <UiLabelSmall className="text-background">
                     {isPrompting ? "Adding…" : "Add"}

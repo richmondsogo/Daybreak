@@ -38,6 +38,9 @@ function isAtTopOfFeed(scrollEl: HTMLElement): boolean {
 
 function isInteractiveControlTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
+  if (target.closest("[data-haptic-drag], [data-haptic-trigger]")) {
+    return false;
+  }
   return target.closest("button, input, textarea, select") !== null;
 }
 
@@ -46,6 +49,7 @@ export interface UsePullToSearchOptions {
   listRef: RefObject<HTMLElement | null>;
   indicatorRef: RefObject<HTMLElement | null>;
   enabled: boolean;
+  onThresholdCross?: () => void;
   onOpenSearch: () => void;
 }
 
@@ -59,12 +63,13 @@ export function usePullToSearch({
   listRef,
   indicatorRef,
   enabled,
+  onThresholdCross,
   onOpenSearch,
 }: UsePullToSearchOptions): void {
-  const onOpenSearchRef = useRef(onOpenSearch);
+  const callbacksRef = useRef({ onOpenSearch, onThresholdCross });
   useEffect(() => {
-    onOpenSearchRef.current = onOpenSearch;
-  }, [onOpenSearch]);
+    callbacksRef.current = { onOpenSearch, onThresholdCross };
+  }, [onOpenSearch, onThresholdCross]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -228,7 +233,11 @@ export function usePullToSearch({
       const pullY = applyPullRubberBand(dy - lockOffsetY);
       const armed = isPullSearchArmed(pullY);
       if (armed !== wasArmed) {
-        hapticTick();
+        if (callbacksRef.current.onThresholdCross) {
+          callbacksRef.current.onThresholdCross();
+        } else {
+          hapticTick();
+        }
       }
       wasArmed = armed;
       paintPull(pullY);
@@ -258,7 +267,7 @@ export function usePullToSearch({
       if (shouldOpen) {
         hapticConfirm();
         springBack(velocityY * 0.2);
-        onOpenSearchRef.current();
+        callbacksRef.current.onOpenSearch();
         return;
       }
 
