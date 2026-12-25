@@ -90,10 +90,11 @@ describe("SidebarSwipeRow", () => {
     vi.restoreAllMocks();
   });
 
-  it("commits read toggle on right swipe and suppresses the synthetic link click", async () => {
+  it("holds open on partial right swipe so the user can tap Read, and suppresses synthetic link click", async () => {
     const onToggleRead = vi.fn();
     const onToggleSaved = vi.fn();
     const onSelectArticle = vi.fn();
+    const onHeldOpenChange = vi.fn();
 
     await act(async () => {
       root.render(
@@ -103,6 +104,7 @@ describe("SidebarSwipeRow", () => {
           isRead={false}
           isSaved={false}
           isOfflineUnavailable={false}
+          onHeldOpenChange={onHeldOpenChange}
           onPrefetchIntent={vi.fn()}
           onSelectArticle={onSelectArticle}
           onToggleRead={onToggleRead}
@@ -111,26 +113,42 @@ describe("SidebarSwipeRow", () => {
       );
     });
 
-    const rowSurface = container.querySelector<HTMLDivElement>(
-      "li > div"
-    )!;
+    const rowSurface = container.querySelector<HTMLDivElement>("li > div")!;
     const link = container.querySelector<HTMLAnchorElement>("a")!;
 
+    // Partial right swipe (~72px) holds open instead of immediately firing
     await act(async () => {
       rowSurface.dispatchEvent(createTouchEvent("touchstart", 20, 100));
-      rowSurface.dispatchEvent(createTouchEvent("touchmove", 40, 101));
-      rowSurface.dispatchEvent(createTouchEvent("touchmove", 140, 102));
-      rowSurface.dispatchEvent(createTouchEvent("touchend", 140, 102));
+      rowSurface.dispatchEvent(createTouchEvent("touchmove", 36, 101));
+      rowSurface.dispatchEvent(createTouchEvent("touchmove", 108, 102));
+      rowSurface.dispatchEvent(createTouchEvent("touchend", 108, 102));
       link.click();
+    });
+
+    expect(onToggleRead).not.toHaveBeenCalled();
+    expect(onSelectArticle).not.toHaveBeenCalled();
+    expect(onHeldOpenChange).toHaveBeenLastCalledWith(101, true);
+    expect(container.querySelector("li")?.getAttribute("data-open-side")).toBe(
+      "left"
+    );
+
+    // Tapping the revealed Read button commits and closes the row
+    const readButton = container.querySelector<HTMLButtonElement>(
+      'button[data-swipe-action="read"]'
+    )!;
+    await act(async () => {
+      readButton.click();
     });
 
     expect(onToggleRead).toHaveBeenCalledTimes(1);
     expect(onToggleRead).toHaveBeenCalledWith(101);
     expect(onToggleSaved).not.toHaveBeenCalled();
-    expect(onSelectArticle).not.toHaveBeenCalled();
+    expect(
+      container.querySelector("li")?.getAttribute("data-open-side")
+    ).toBeNull();
   });
 
-  it("commits save toggle on left swipe and renders Saved metadata when saved", async () => {
+  it("commits immediately on a full left swipe and renders Saved metadata when saved", async () => {
     const onToggleRead = vi.fn();
     const onToggleSaved = vi.fn();
 
@@ -151,11 +169,12 @@ describe("SidebarSwipeRow", () => {
 
     const rowSurface = container.querySelector<HTMLDivElement>("li > div")!;
 
+    // Full left swipe (~210px past lock) commits immediately on release
     await act(async () => {
-      rowSurface.dispatchEvent(createTouchEvent("touchstart", 220, 100));
-      rowSurface.dispatchEvent(createTouchEvent("touchmove", 200, 101));
-      rowSurface.dispatchEvent(createTouchEvent("touchmove", 100, 102));
-      rowSurface.dispatchEvent(createTouchEvent("touchend", 100, 102));
+      rowSurface.dispatchEvent(createTouchEvent("touchstart", 300, 100));
+      rowSurface.dispatchEvent(createTouchEvent("touchmove", 282, 101));
+      rowSurface.dispatchEvent(createTouchEvent("touchmove", 60, 102));
+      rowSurface.dispatchEvent(createTouchEvent("touchend", 60, 102));
     });
 
     expect(onToggleSaved).toHaveBeenCalledTimes(1);
@@ -183,7 +202,7 @@ describe("SidebarSwipeRow", () => {
     );
   });
 
-  it("yields to vertical scrolling without triggering read or save", async () => {
+  it("yields to vertical scrolling without triggering hold, read, or save", async () => {
     const onToggleRead = vi.fn();
     const onToggleSaved = vi.fn();
 
@@ -213,6 +232,9 @@ describe("SidebarSwipeRow", () => {
 
     expect(onToggleRead).not.toHaveBeenCalled();
     expect(onToggleSaved).not.toHaveBeenCalled();
+    expect(
+      container.querySelector("li")?.getAttribute("data-open-side")
+    ).toBeNull();
   });
 
   it("intercepts clicks on offline-unavailable articles cleanly", async () => {

@@ -72,48 +72,83 @@ function applyReaderScroll(
   }
 }
 
+function isReturningFromArticleOrHistory(): boolean {
+  if (typeof window === "undefined") return false;
+
+  try {
+    if (typeof performance !== "undefined" && performance.getEntriesByType) {
+      const navEntries = performance.getEntriesByType(
+        "navigation"
+      ) as PerformanceNavigationTiming[];
+      if (navEntries[0]?.type === "back_forward") {
+        return true;
+      }
+    }
+  } catch {
+    // Ignore PerformanceNavigationTiming restrictions.
+  }
+
+  try {
+    if (document.referrer) {
+      const refUrl = new URL(document.referrer);
+      if (
+        refUrl.origin === window.location.origin &&
+        isArticlePath(refUrl.pathname)
+      ) {
+        return true;
+      }
+    }
+  } catch {
+    // Ignore malformed referrer URLs.
+  }
+
+  return false;
+}
+
 function ReaderKeyboardLayer({
   articles,
   currentArticleId,
+  quickJumpOpen,
+  onToggleQuickJump,
+  onOpenQuickJump,
+  onCloseQuickJump,
   onNavigateToArticle,
 }: {
   articles: SidebarArticle[];
   currentArticleId: number | null;
+  quickJumpOpen: boolean;
+  onToggleQuickJump: () => void;
+  onOpenQuickJump: () => void;
+  onCloseQuickJump: () => void;
   onNavigateToArticle: (article: SidebarArticle) => void;
 }) {
   const { isLocallyRead, toggleReadLocally } = useReadState();
   const { isLocallySaved, toggleSavedLocally } = useSavedState();
-  const { isOnline, isArticleCached, cacheArticleNow } = useOffline();
-  const [quickJumpOpen, setQuickJumpOpen] = useState(false);
-
-  const handleToggleQuickJump = useCallback(() => {
-    setQuickJumpOpen((prev) => !prev);
-  }, []);
-
-  const handleOpenQuickJump = useCallback(() => {
-    setQuickJumpOpen(true);
-  }, []);
-
-  const handleCloseQuickJump = useCallback(() => {
-    setQuickJumpOpen(false);
-  }, []);
+  const {
+    isOnline,
+    isArticleCached,
+    saveArticleOffline,
+    removeSavedArticleOffline,
+  } = useOffline();
 
   const handleToggleSaved = useCallback(
     (id: number) => {
       const nowSaved = toggleSavedLocally(id);
       if (nowSaved) {
-        cacheArticleNow(id);
+        saveArticleOffline(id);
+      } else {
+        removeSavedArticleOffline(id);
       }
     },
-    [toggleSavedLocally, cacheArticleNow]
+    [toggleSavedLocally, saveArticleOffline, removeSavedArticleOffline]
   );
 
   useReaderKeyboard({
     articles,
     currentArticleId,
     quickJumpOpen,
-    onToggleQuickJump: handleToggleQuickJump,
-    onOpenQuickJump: handleOpenQuickJump,
+    onToggleQuickJump,
+    onOpenQuickJump,
     onOpenArticle: onNavigateToArticle,
     onToggleRead: toggleReadLocally,
     onToggleSaved: handleToggleSaved,
@@ -128,7 +163,7 @@ function ReaderKeyboardLayer({
       isOnline={isOnline}
       isArticleCached={isArticleCached}
       onSelect={onNavigateToArticle}
-      onClose={handleCloseQuickJump}
+      onClose={onCloseQuickJump}
     />
   );
 }
@@ -146,12 +181,17 @@ function ReaderShellContent({
   const isArticle = isArticlePath(pathname);
   const activeArticleId = parseArticleIdFromPath(pathname);
   const mainRef = useRef<HTMLElement | null>(null);
+  const sidebarRef = useRef<HTMLElement | null>(null);
+  const scrimRef = useRef<HTMLDivElement | null>(null);
   const feedScrollYRef = useRef(0);
   const didCheckInitialResumeRef = useRef(false);
   const prevCommittedPathRef = useRef(pathname);
   const [pendingNav, setPendingNav] = useState<PendingNavigation | null>(null);
   const [offlineNoticeArticle, setOfflineNoticeArticle] =
     useState<SidebarArticle | null>(null);
+  const [quickJumpOpen, setQuickJumpOpen] = useState(false);
+  const [isSwipeBackActive, setIsSwipeBackActive] = useState(false);
+  const [exitingFromPath, setExitingFromPath] = useState<string | null>(null);
   const [prevPathname, setPrevPathname] = useState(pathname);
 
   if (prevPathname !== pathname) {
@@ -162,6 +202,12 @@ function ReaderShellContent({
     if (offlineNoticeArticle !== null) {
       setOfflineNoticeArticle(null);
     }
+    if (exitingFromPath !== null) {
+      setExitingFromPath(null);
+    }
+    if (isSwipeBackActive) {
+      setIsSwipeBackActive(false);
+    }
   }
 
   const pendingArticle =
@@ -169,14 +215,30 @@ function ReaderShellContent({
       ? pendingNav.article
       : null;
   const activeOfflineNotice = isOnline ? null : offlineNoticeArticle;
+  const isExitingToHome =
+    exitingFromPath !== null && exitingFromPath === pathname;
   const showArticlePane =
-    isArticle || pendingArticle !== null || activeOfflineNotice !== null;
+    !isExitingToHome &&
+    (isArticle || pendingArticle !== null || activeOfflineNotice !== null);
+
+  const handleToggleQuickJump = useCallback(() => {
+    setQuickJumpOpen((prev) => !prev);
+  }, []);
+
+  const handleOpenQuickJump = useCallback(() => {
+    setQuickJumpOpen(true);
+  }, []);
+
+  const handleCloseQuickJump = useCallback(() => {
+    setQuickJumpOpen(false);
+  }, []);
 
   const handleOfflineUnavailableSelect = useCallback(
     (article: SidebarArticle) => {
       if (!showArticlePane && typeof window !== "undefined") {
         feedScrollYRef.current = window.scrollY;
       }
+      setExitingFromPath(null);
       setPendingNav(null);
       setOfflineNoticeArticle(article);
     },
@@ -186,7 +248,7 @@ function ReaderShellContent({
   const handleSelectArticle = useCallback(
     (article: SidebarArticle) => {
       const targetHref = articlePath(article.id);
-      if (targetHref === pathname) {
+      if (targetHref === pathname && !isExitingToHome) {
         if (pendingNav !== null) {
           setPendingNav(null);
           router.replace(pathname);
@@ -205,12 +267,14 @@ function ReaderShellContent({
       if (!showArticlePane && typeof window !== "undefined") {
         feedScrollYRef.current = window.scrollY;
       }
+      setExitingFromPath(null);
       setOfflineNoticeArticle(null);
       setPendingNav({ article, fromPathname: pathname });
     },
     [
       handleOfflineUnavailableSelect,
       isArticleCached,
+      isExitingToHome,
       isOnline,
       offlineNoticeArticle,
       pathname,
@@ -262,6 +326,7 @@ function ReaderShellContent({
   const handleResetPending = useCallback(() => {
     clearLastActiveArticleId();
     setOfflineNoticeArticle(null);
+    setExitingFromPath(null);
     if (pendingNav !== null) {
       setPendingNav(null);
       if (pathname === "/") {
@@ -270,12 +335,19 @@ function ReaderShellContent({
     }
   }, [pathname, pendingNav, router]);
 
-  const handlePrefetchHome = useCallback(() => {
-    if (!isOnline) return;
-    router.prefetch("/");
+  const handleSwipeBackStart = useCallback(() => {
+    setIsSwipeBackActive(true);
+    if (isOnline) {
+      router.prefetch("/");
+    }
   }, [isOnline, router]);
 
+  const handleSwipeBackEnd = useCallback(() => {
+    setIsSwipeBackActive(false);
+  }, []);
+
   const handleSwipeBack = useCallback(() => {
+    setIsSwipeBackActive(false);
     if (activeOfflineNotice !== null) {
       setOfflineNoticeArticle(null);
       return;
@@ -286,25 +358,40 @@ function ReaderShellContent({
       router.replace("/");
       return;
     }
+    // Keep the already-revealed sidebar on screen immediately with zero blank flash
+    // while Next.js completes the route switch (or offline fallback) to "/".
+    if (pathname !== "/") {
+      setExitingFromPath(pathname);
+    }
     router.push("/");
-  }, [activeOfflineNotice, pendingNav, router]);
+  }, [activeOfflineNotice, pathname, pendingNav, router]);
 
   useSwipeBack({
     targetRef: mainRef,
-    enabled: showArticlePane,
-    onSwipeStart: handlePrefetchHome,
+    underlayRef: sidebarRef,
+    scrimRef,
+    enabled: showArticlePane && !quickJumpOpen,
+    onSwipeStart: handleSwipeBackStart,
+    onSwipeEnd: handleSwipeBackEnd,
     onNavigateBack: handleSwipeBack,
   });
 
-  // Cold-start auto-resume: if the user closed the site while reading an article
-  // and returns to "/", jump straight back to that article (where scroll resume
-  // restores their exact reading position).
+  // Cold-start auto-resume: only reopen the last article when launching fresh
+  // onto "/" while online — never hijack Back navigation, offline returns, or
+  // explicit navigation from a /read/[id] page.
   useEffect(() => {
     if (didCheckInitialResumeRef.current) {
       return;
     }
     didCheckInitialResumeRef.current = true;
     if (pathname !== "/") {
+      return;
+    }
+    if (isReturningFromArticleOrHistory()) {
+      clearLastActiveArticleId();
+      return;
+    }
+    if (!isOnline) {
       return;
     }
     const lastId = getLastActiveArticleId();
@@ -316,11 +403,21 @@ function ReaderShellContent({
       clearLastActiveArticleId();
       return;
     }
-    if (!isOnline && !isArticleCached(lastId)) {
-      return;
-    }
     router.replace(articlePath(lastId));
-  }, [articles, isArticleCached, isOnline, pathname, router]);
+  }, [articles, isOnline, pathname, router]);
+
+  // Clear last active article when browser Back returns to "/".
+  useEffect(() => {
+    const handlePopState = () => {
+      if (window.location.pathname === "/") {
+        clearLastActiveArticleId();
+      }
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+    };
+  }, []);
 
   // Track last active article for cold-start resume, and clear it whenever the
   // user explicitly navigates back from an article to "/".
@@ -331,13 +428,20 @@ function ReaderShellContent({
     if (
       activeArticleId !== null &&
       pendingArticle === null &&
-      activeOfflineNotice === null
+      activeOfflineNotice === null &&
+      !isExitingToHome
     ) {
       setLastActiveArticleId(activeArticleId);
     } else if (pathname === "/" && isArticlePath(previousPath)) {
       clearLastActiveArticleId();
     }
-  }, [activeArticleId, activeOfflineNotice, pathname, pendingArticle]);
+  }, [
+    activeArticleId,
+    activeOfflineNotice,
+    isExitingToHome,
+    pathname,
+    pendingArticle,
+  ]);
 
   useEffect(() => {
     if (showArticlePane) {
@@ -362,7 +466,8 @@ function ReaderShellContent({
     if (
       activeArticleId === null ||
       pendingArticle !== null ||
-      activeOfflineNotice !== null
+      activeOfflineNotice !== null ||
+      isExitingToHome
     ) {
       main?.scrollTo({ top: 0, behavior: "instant" });
       window.scrollTo({
@@ -516,6 +621,7 @@ function ReaderShellContent({
   }, [
     activeArticleId,
     activeOfflineNotice,
+    isExitingToHome,
     pathname,
     showArticlePane,
     pendingArticle,
@@ -528,23 +634,49 @@ function ReaderShellContent({
         currentArticleId={
           activeOfflineNotice?.id ?? pendingArticle?.id ?? activeArticleId
         }
+        quickJumpOpen={quickJumpOpen}
+        onToggleQuickJump={handleToggleQuickJump}
+        onOpenQuickJump={handleOpenQuickJump}
+        onCloseQuickJump={handleCloseQuickJump}
         onNavigateToArticle={handleKeyboardNavigateArticle}
       />
-      <div className="flex min-h-dvh md:h-dvh w-full overflow-x-clip md:overflow-hidden bg-background">
+      <div className="relative flex min-h-dvh md:h-dvh w-full overflow-x-clip md:overflow-hidden bg-background">
         <Sidebar
+          asideRef={sidebarRef}
           articles={articles}
           pendingArticleId={pendingArticle?.id ?? null}
           offlineNoticeArticleId={activeOfflineNotice?.id ?? null}
+          pullToSearchEnabled={!showArticlePane && !quickJumpOpen}
           onSelectArticle={handleSelectArticle}
           onOfflineUnavailableSelect={handleOfflineUnavailableSelect}
           onResetPending={handleResetPending}
-          className={showArticlePane ? "hidden md:flex" : "flex"}
+          onOpenQuickJump={handleOpenQuickJump}
+          className={
+            showArticlePane
+              ? isSwipeBackActive
+                ? "flex fixed inset-0 z-0 overflow-hidden pointer-events-none md:static md:z-auto md:pointer-events-auto"
+                : "hidden md:flex"
+              : "flex"
+          }
         />
+        {showArticlePane && isSwipeBackActive ? (
+          <div
+            ref={scrimRef}
+            aria-hidden="true"
+            style={{ opacity: 0.28 }}
+            className="pointer-events-none fixed inset-0 z-[5] bg-background md:hidden"
+          />
+        ) : null}
         <main
           ref={mainRef}
           className={`${
             showArticlePane ? "flex" : "hidden md:flex"
-          } flex-1 flex-col min-w-0 md:h-full md:overflow-y-auto overflow-x-clip md:overflow-x-hidden md:overscroll-y-contain bg-background
+          } relative z-10 flex-1 flex-col min-w-0 md:h-full md:overflow-y-auto overflow-x-clip md:overflow-x-hidden md:overscroll-y-contain bg-background
+            ${
+              isSwipeBackActive
+                ? "border-l border-border/60 shadow-[-12px_0_32px_rgba(0,0,0,0.18)] dark:shadow-[-16px_0_40px_rgba(0,0,0,0.65)] md:border-l-0 md:shadow-none"
+                : ""
+            }
             [scrollbar-width:thin] [scrollbar-color:transparent_transparent]
             hover:[scrollbar-color:var(--border)_transparent]
             [&::-webkit-scrollbar]:w-1.5

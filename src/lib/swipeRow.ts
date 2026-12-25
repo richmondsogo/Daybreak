@@ -2,16 +2,46 @@ import { projectSwipeDisplacement } from "./swipeBack";
 
 export const SWIPE_ROW_LOCK_DISTANCE_PX = 10;
 export const SWIPE_ROW_HORIZONTAL_RATIO = 1.4;
-export const SWIPE_ROW_COMMIT_DISTANCE_PX = 84;
-export const SWIPE_ROW_MAX_DRAG_PX = 132;
-export const SWIPE_ROW_REVEAL_START_PX = 12;
-export const SWIPE_ROW_MIN_FLICK_DISTANCE_PX = 34;
-export const SWIPE_ROW_FLICK_VELOCITY_PX_S = 440;
+
+/** Held-open resting width revealing the tappable Read / Save action button. */
+export const SWIPE_ROW_HOLD_OFFSET_PX = 88;
+/** Drag distance past which releasing from closed snaps and holds open. */
+export const SWIPE_ROW_HOLD_THRESHOLD_PX = 44;
+/** Drag distance past which releasing triggers an immediate full-swipe commit. */
+export const SWIPE_ROW_FULL_COMMIT_PX = 168;
+export const SWIPE_ROW_MIN_FULL_COMMIT_PX = 148;
+export const SWIPE_ROW_MAX_FULL_COMMIT_PX = 192;
+
+export const SWIPE_ROW_REVEAL_START_PX = 8;
+export const SWIPE_ROW_FLICK_HOLD_VELOCITY_PX_S = 340;
+export const SWIPE_ROW_FLICK_CLOSE_VELOCITY_PX_S = 260;
+export const SWIPE_ROW_FLICK_FULL_VELOCITY_PX_S = 950;
 export const SWIPE_ROW_REVERSE_CANCEL_VELOCITY_PX_S = 240;
-export const SWIPE_ROW_SNAP_BACK_MS = 220;
 
 export type SwipeRowAxisLock = "pending" | "horizontal" | "vertical";
 export type SwipeRowAction = "read" | "save";
+export type SwipeRowOpenSide = "closed" | "left" | "right";
+
+export type SwipeRowReleaseOutcome =
+  | { type: "close" }
+  | { type: "hold"; side: "left" | "right"; offset: number }
+  | { type: "commit"; action: SwipeRowAction };
+
+/**
+ * Computes the full-swipe commit threshold scaled to row width so small and
+ * large phones both feel comfortable without over-reaching the thumb.
+ */
+export function getFullSwipeThresholdPx(rowWidth?: number): number {
+  if (!rowWidth || !Number.isFinite(rowWidth) || rowWidth <= 0) {
+    return SWIPE_ROW_FULL_COMMIT_PX;
+  }
+  return Math.round(
+    Math.max(
+      SWIPE_ROW_MIN_FULL_COMMIT_PX,
+      Math.min(SWIPE_ROW_MAX_FULL_COMMIT_PX, rowWidth * 0.46)
+    )
+  );
+}
 
 /**
  * Locks bidirectional horizontal row swipes past hysteresis while yielding
@@ -29,76 +59,145 @@ export function detectRowSwipeAxis(dx: number, dy: number): SwipeRowAxisLock {
 }
 
 /**
- * Tracks 1:1 up to the commit threshold, then applies progressive Apple-style
- * rubber-band resistance so the row feels physical rather than hitting a hard stop.
+ * Two-stage tactile resistance curve:
+ * - 0 → holdOffset (88px): 1:1 glued to the thumb.
+ * - holdOffset → fullThreshold (~168px): slight tactile resistance (0.88x) so the
+ *   user feels the reveal detent before deliberately pulling into full-swipe commit.
+ * - past fullThreshold: progressive Apple rubber-banding toward the row edge.
  */
-export function applyRowRubberBand(rawDx: number): number {
+export function applyRowRubberBand(rawDx: number, rowWidth = 360): number {
   if (!Number.isFinite(rawDx) || rawDx === 0) {
     return 0;
   }
   const sign = Math.sign(rawDx);
   const abs = Math.abs(rawDx);
-  if (abs <= SWIPE_ROW_COMMIT_DISTANCE_PX) {
+  const fullThreshold = getFullSwipeThresholdPx(rowWidth);
+
+  if (abs <= SWIPE_ROW_HOLD_OFFSET_PX) {
     return rawDx;
   }
-  const overshoot = abs - SWIPE_ROW_COMMIT_DISTANCE_PX;
-  const span = SWIPE_ROW_MAX_DRAG_PX - SWIPE_ROW_COMMIT_DISTANCE_PX;
+
+  const rawToFull =
+    SWIPE_ROW_HOLD_OFFSET_PX + (fullThreshold - SWIPE_ROW_HOLD_OFFSET_PX) / 0.88;
+  if (abs <= rawToFull) {
+    const mapped =
+      SWIPE_ROW_HOLD_OFFSET_PX + (abs - SWIPE_ROW_HOLD_OFFSET_PX) * 0.88;
+    return sign * mapped;
+  }
+
+  const overshoot = abs - rawToFull;
+  const maxSpan = Math.max(64, rowWidth * 0.28);
   const constant = 0.55;
-  const damped = (overshoot * span * constant) / (span + constant * overshoot);
-  return sign * (SWIPE_ROW_COMMIT_DISTANCE_PX + damped);
+  const damped =
+    (overshoot * maxSpan * constant) / (maxSpan + constant * overshoot);
+  return sign * (fullThreshold + damped);
 }
 
 /**
  * Normalized 0..1 progress used to continuously fade/lift the revealed tray
- * while the finger moves.
+ * while opening from closed toward the held-open detent.
  */
 export function computeRowRevealProgress(dragX: number): number {
   const abs = Math.abs(dragX);
   if (abs <= SWIPE_ROW_REVEAL_START_PX) return 0;
-  const span = SWIPE_ROW_COMMIT_DISTANCE_PX - SWIPE_ROW_REVEAL_START_PX;
+  const span = SWIPE_ROW_HOLD_OFFSET_PX - SWIPE_ROW_REVEAL_START_PX;
   return Math.max(0, Math.min(1, (abs - SWIPE_ROW_REVEAL_START_PX) / span));
 }
 
-export function isRowSwipeArmed(dragX: number): boolean {
-  return Math.abs(dragX) >= SWIPE_ROW_COMMIT_DISTANCE_PX;
+export function isRowHoldArmed(dragX: number): boolean {
+  return Math.abs(dragX) >= SWIPE_ROW_HOLD_THRESHOLD_PX;
+}
+
+export function isRowFullSwipeArmed(dragX: number, rowWidth = 360): boolean {
+  return Math.abs(dragX) >= getFullSwipeThresholdPx(rowWidth);
 }
 
 /**
- * Resolves whether releasing a horizontal row swipe commits an action:
- * - Rightward (`dragX > 0`) → `"read"` (toggle local read/unread)
- * - Leftward (`dragX < 0`) → `"save"` (toggle local save + offline cache)
- * Respects reversal flicks so users can cancel mid-gesture without misfiring.
+ * Resolves two-stage release outcome:
+ * 1. Past full-swipe threshold (or hard full-commit flick) → immediate `commit`
+ *    (`"read"` rightward, `"save"` leftward) and snap home.
+ * 2. Past hold threshold (or opening flick) → `hold` open at `±88px` so the user
+ *    can inspect and tap the revealed action button deliberately.
+ * 3. Reversal flick or pull back toward rest → `close` smoothly to `0px`.
  */
-export function resolveRowSwipeCommit({
+export function resolveRowSwipeRelease({
   dragX,
   velocityPxPerSec,
+  startedOpenSide = "closed",
+  rowWidth = 360,
 }: {
   dragX: number;
   velocityPxPerSec: number;
-}): SwipeRowAction | null {
+  startedOpenSide?: SwipeRowOpenSide;
+  rowWidth?: number;
+}): SwipeRowReleaseOutcome {
   if (!Number.isFinite(dragX) || dragX === 0) {
-    return null;
+    return { type: "close" };
   }
 
   const direction = Math.sign(dragX);
-  const signedVelocity = velocityPxPerSec * direction;
-
-  // Explicit reversal back toward rest always cancels.
-  if (signedVelocity <= -SWIPE_ROW_REVERSE_CANCEL_VELOCITY_PX_S) {
-    return null;
-  }
-
   const absDrag = Math.abs(dragX);
-  const committedByDistance = absDrag >= SWIPE_ROW_COMMIT_DISTANCE_PX;
-  const committedByFlick =
-    absDrag >= SWIPE_ROW_MIN_FLICK_DISTANCE_PX &&
-    signedVelocity >= SWIPE_ROW_FLICK_VELOCITY_PX_S &&
-    absDrag + projectSwipeDisplacement(signedVelocity) >=
-      SWIPE_ROW_COMMIT_DISTANCE_PX;
+  const signedVelocity = velocityPxPerSec * direction;
+  const side: "left" | "right" = direction > 0 ? "left" : "right";
+  const action: SwipeRowAction = direction > 0 ? "read" : "save";
+  const fullThreshold = getFullSwipeThresholdPx(rowWidth);
 
-  if (!committedByDistance && !committedByFlick) {
-    return null;
+  // Explicit reversal back toward rest cancels commit/hold cleanly.
+  if (signedVelocity <= -SWIPE_ROW_REVERSE_CANCEL_VELOCITY_PX_S) {
+    // If dragged back from full-swipe zone while still comfortably past hold offset, settle cleanly on hold
+    // only when not already flicking strongly closed.
+    if (
+      startedOpenSide === "closed" &&
+      absDrag >= SWIPE_ROW_HOLD_OFFSET_PX + 24 &&
+      signedVelocity > -500
+    ) {
+      return {
+        type: "hold",
+        side,
+        offset: direction * SWIPE_ROW_HOLD_OFFSET_PX,
+      };
+    }
+    return { type: "close" };
   }
 
-  return direction > 0 ? "read" : "save";
+  // Stage 2: Full-swipe immediate commit
+  const fullByDistance = absDrag >= fullThreshold;
+  const fullByHardFlick =
+    absDrag >= SWIPE_ROW_HOLD_OFFSET_PX + 12 &&
+    signedVelocity >= SWIPE_ROW_FLICK_FULL_VELOCITY_PX_S &&
+    absDrag + projectSwipeDisplacement(signedVelocity) >= fullThreshold;
+
+  if (fullByDistance || fullByHardFlick) {
+    return { type: "commit", action };
+  }
+
+  // If the row started already open on this side and user nudged it back below hold threshold, close it.
+  if (startedOpenSide === side) {
+    if (
+      absDrag < SWIPE_ROW_HOLD_OFFSET_PX - 22 ||
+      signedVelocity <= -SWIPE_ROW_FLICK_CLOSE_VELOCITY_PX_S
+    ) {
+      return { type: "close" };
+    }
+    return {
+      type: "hold",
+      side,
+      offset: direction * SWIPE_ROW_HOLD_OFFSET_PX,
+    };
+  }
+
+  // Stage 1: Hold open to expose the tappable action button
+  const holdByDistance = absDrag >= SWIPE_ROW_HOLD_THRESHOLD_PX;
+  const holdByFlick =
+    absDrag >= 20 && signedVelocity >= SWIPE_ROW_FLICK_HOLD_VELOCITY_PX_S;
+
+  if (holdByDistance || holdByFlick) {
+    return {
+      type: "hold",
+      side,
+      offset: direction * SWIPE_ROW_HOLD_OFFSET_PX,
+    };
+  }
+
+  return { type: "close" };
 }

@@ -1,9 +1,9 @@
 import type * as React from "react";
 import { cache, Suspense } from "react";
 import { preload } from "react-dom";
-import Link from "next/link";
 import type { Metadata } from "next";
-import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import { BackToFeedLink } from "@/components/back-to-feed-link";
 import { getDb } from "@/db/instance";
 import { getArticleForReader } from "@/db/articles";
 import { getCachedArticle, setCachedArticle } from "@/db/articleCache";
@@ -23,7 +23,6 @@ import {
   ArticleBlockquote,
   Meta,
   SectionLabel,
-  UiLabel,
 } from "@/components/ui/typography";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -222,13 +221,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
     >
       <MarkReadOnView id={article.id} />
       <div className="mb-8 md:hidden">
-        <Link
-          href="/"
-          className="group inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-[color,transform] duration-150 active:scale-[0.96] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground rounded-sm"
-        >
-          <ArrowLeft className="h-3.5 w-3.5 icon-nudge-left" />
-          <UiLabel>Back</UiLabel>
-        </Link>
+        <BackToFeedLink />
       </div>
 
       <header className="mb-12 space-y-4 break-words">

@@ -1,38 +1,33 @@
 "use client";
 
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
+import { hapticConfirm, hapticTick } from "@/lib/haptics";
+import { animateSpring, type SpringAnimationHandle } from "@/lib/spring";
 import {
-  computeExitDurationMs,
   computeSwipeVelocity,
   detectSwipeDirection,
   hasActiveTextSelection,
   isInsideHorizontalScrollable,
   isInteractiveInputTarget,
-  parseTranslateX,
   shouldCommitSwipeBack,
+  SWIPE_COMMIT_DISTANCE_RATIO,
   type SwipeDirectionLock,
   type SwipeSample,
 } from "@/lib/swipeBack";
 
 const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
 const REDUCED_MOTION_MEDIA_QUERY = "(prefers-reduced-motion: reduce)";
-const CANCEL_DURATION_MS = 220;
-const EASE_OUT_QUART = "cubic-bezier(0.23, 1, 0.32, 1)";
-const MAX_DRAG_OPACITY_DROP = 0.18;
+const UNDERLAY_PARALLAX_PERCENT = 24;
+const MAX_UNDERLAY_SCRIM_OPACITY = 0.28;
 
-interface UseSwipeBackOptions {
+export interface UseSwipeBackOptions {
   targetRef: RefObject<HTMLElement | null>;
+  underlayRef?: RefObject<HTMLElement | null>;
+  scrimRef?: RefObject<HTMLElement | null>;
   enabled: boolean;
   onSwipeStart?: () => void;
+  onSwipeEnd?: () => void;
   onNavigateBack: () => void;
-}
-
-function clearDragStyles(el: HTMLElement | null): void {
-  if (!el) return;
-  el.style.transform = "";
-  el.style.opacity = "";
-  el.style.transition = "";
-  el.style.willChange = "";
 }
 
 function isMobileViewport(): boolean {
@@ -44,7 +39,10 @@ function isMobileViewport(): boolean {
 }
 
 function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+  if (
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function"
+  ) {
     return false;
   }
   return window.matchMedia(REDUCED_MOTION_MEDIA_QUERY).matches;
@@ -52,14 +50,25 @@ function prefersReducedMotion(): boolean {
 
 export function useSwipeBack({
   targetRef,
+  underlayRef,
+  scrimRef,
   enabled,
   onSwipeStart,
+  onSwipeEnd,
   onNavigateBack,
 }: UseSwipeBackOptions): void {
+  const callbacksRef = useRef({ onSwipeStart, onSwipeEnd, onNavigateBack });
+  useEffect(() => {
+    callbacksRef.current = { onSwipeStart, onSwipeEnd, onNavigateBack };
+  }, [onSwipeStart, onSwipeEnd, onNavigateBack]);
+
   useEffect(() => {
     const el = targetRef.current;
     if (!enabled || !el) {
-      clearDragStyles(el);
+      if (el) {
+        el.style.transform = "";
+        el.style.willChange = "";
+      }
       return;
     }
 
@@ -72,12 +81,56 @@ export function useSwipeBack({
     let lock: SwipeDirectionLock = "pending";
     let samples: SwipeSample[] = [];
     let isCommitting = false;
-    let animationTimerId: number | undefined;
+    let wasArmed = false;
+    let activeSpring: SpringAnimationHandle | null = null;
 
-    const cancelPendingAnimation = () => {
-      if (animationTimerId !== undefined) {
-        window.clearTimeout(animationTimerId);
-        animationTimerId = undefined;
+    const getViewportWidth = () =>
+      Math.max(window.innerWidth || el.clientWidth || 375, 1);
+
+    const clearStyles = () => {
+      el.style.transform = "";
+      el.style.opacity = "";
+      el.style.willChange = "";
+      if (underlayRef?.current) {
+        underlayRef.current.style.transform = "";
+        underlayRef.current.style.willChange = "";
+      }
+      if (scrimRef?.current) {
+        scrimRef.current.style.opacity = "";
+      }
+    };
+
+    const paintFrame = (dragX: number) => {
+      currentDragX = dragX;
+      const width = getViewportWidth();
+      const progress = Math.max(0, Math.min(1, dragX / width));
+      const reducedMotion = prefersReducedMotion();
+
+      if (reducedMotion) {
+        el.style.transform = "";
+        el.style.opacity = String(1 - progress * 0.35);
+      } else {
+        el.style.transform =
+          dragX > 0 ? `translate3d(${dragX}px, 0, 0)` : "";
+        el.style.opacity = "";
+      }
+
+      if (underlayRef?.current && !reducedMotion) {
+        const shiftPct = -UNDERLAY_PARALLAX_PERCENT * (1 - progress);
+        underlayRef.current.style.transform = `translate3d(${shiftPct}%, 0, 0)`;
+      }
+      if (scrimRef?.current) {
+        scrimRef.current.style.opacity = String(
+          MAX_UNDERLAY_SCRIM_OPACITY * (1 - progress)
+        );
+      }
+    };
+
+    const cancelSpring = () => {
+      if (activeSpring) {
+        const state = activeSpring.stop();
+        activeSpring = null;
+        currentDragX = Math.max(0, state.value);
       }
       isCommitting = false;
     };
@@ -88,37 +141,33 @@ export function useSwipeBack({
       startY = 0;
       baseOffsetX = 0;
       lockOffsetX = 0;
-      currentDragX = 0;
       lock = "pending";
       samples = [];
+      wasArmed = false;
     };
 
-    const applyDragFrame = (dragX: number, reducedMotion: boolean) => {
-      const width = Math.max(window.innerWidth || el.clientWidth || 375, 1);
-      const progress = Math.max(0, Math.min(1, dragX / width));
-      if (reducedMotion) {
-        el.style.transform = "";
-        el.style.opacity = String(1 - progress * 0.25);
-      } else {
-        el.style.transform = `translate3d(${dragX}px, 0, 0)`;
-        el.style.opacity = String(1 - progress * MAX_DRAG_OPACITY_DROP);
-      }
-    };
-
-    const snapBack = (fromDragX = currentDragX) => {
-      cancelPendingAnimation();
-      const reducedMotion = prefersReducedMotion();
-      if (reducedMotion || fromDragX <= 0) {
-        clearDragStyles(el);
+    const snapBack = (velocity = 0) => {
+      cancelSpring();
+      if (prefersReducedMotion() || currentDragX <= 0.5) {
+        currentDragX = 0;
+        clearStyles();
+        callbacksRef.current.onSwipeEnd?.();
         return;
       }
-      el.style.transition = `transform ${CANCEL_DURATION_MS}ms ${EASE_OUT_QUART}, opacity ${CANCEL_DURATION_MS}ms ${EASE_OUT_QUART}`;
-      el.style.transform = "translate3d(0px, 0, 0)";
-      el.style.opacity = "1";
-      animationTimerId = window.setTimeout(() => {
-        animationTimerId = undefined;
-        clearDragStyles(el);
-      }, CANCEL_DURATION_MS + 20);
+
+      activeSpring = animateSpring({
+        from: currentDragX,
+        to: 0,
+        velocity,
+        config: { dampingRatio: 0.92, response: 0.27 },
+        onUpdate: paintFrame,
+        onComplete: () => {
+          activeSpring = null;
+          currentDragX = 0;
+          clearStyles();
+          callbacksRef.current.onSwipeEnd?.();
+        },
+      });
     };
 
     const handleTouchStart = (event: TouchEvent) => {
@@ -141,28 +190,26 @@ export function useSwipeBack({
         return;
       }
 
-      const touch = event.touches[0];
-      // Support interrupting an in-flight cancel or exit transition cleanly.
-      const liveTranslateX = parseTranslateX(window.getComputedStyle(el).transform);
-      if (animationTimerId !== undefined || isCommitting) {
-        cancelPendingAnimation();
-        el.style.transition = "";
+      const wasRunning = activeSpring !== null || isCommitting;
+      if (wasRunning) {
+        cancelSpring();
       }
 
+      const touch = event.touches[0];
+      const width = getViewportWidth();
       touchId = touch.identifier;
       startX = touch.clientX;
       startY = touch.clientY;
-      baseOffsetX = Math.max(0, liveTranslateX);
+      baseOffsetX = Math.max(0, currentDragX);
       lockOffsetX = 0;
-      currentDragX = baseOffsetX;
       lock = baseOffsetX > 0 ? "horizontal" : "pending";
+      wasArmed = baseOffsetX >= width * SWIPE_COMMIT_DISTANCE_RATIO;
       samples = [{ x: touch.clientX, t: performance.now() }];
     };
 
     const handleTouchMove = (event: TouchEvent) => {
       if (touchId === null) return;
 
-      // Immediately yield on multi-touch (e.g. pinch-to-zoom).
       if (event.touches.length > 1) {
         if (lock === "horizontal") {
           snapBack();
@@ -189,11 +236,12 @@ export function useSwipeBack({
           resetGestureState();
           return;
         }
-        // Horizontal back-swipe committed: offset by initial hysteresis so there is no jump.
         lockOffsetX = dx;
-        el.style.transition = "";
-        el.style.willChange = "transform, opacity";
-        onSwipeStart?.();
+        el.style.willChange = "transform";
+        if (underlayRef?.current) {
+          underlayRef.current.style.willChange = "transform";
+        }
+        callbacksRef.current.onSwipeStart?.();
       }
 
       if (lock !== "horizontal") return;
@@ -208,9 +256,14 @@ export function useSwipeBack({
         samples.shift();
       }
 
-      const nextDragX = Math.max(0, baseOffsetX + (dx - lockOffsetX));
-      currentDragX = nextDragX;
-      applyDragFrame(nextDragX, prefersReducedMotion());
+      const width = getViewportWidth();
+      const nextDragX = Math.max(0, Math.min(width, baseOffsetX + (dx - lockOffsetX)));
+      const armed = nextDragX >= width * SWIPE_COMMIT_DISTANCE_RATIO;
+      if (armed !== wasArmed) {
+        hapticTick();
+      }
+      wasArmed = armed;
+      paintFrame(nextDragX);
     };
 
     const handleTouchEnd = (event: TouchEvent) => {
@@ -229,50 +282,55 @@ export function useSwipeBack({
         return;
       }
 
-      const viewportWidth = Math.max(
-        window.innerWidth || el.clientWidth || 375,
-        1
-      );
+      const width = getViewportWidth();
       const shouldCommit = shouldCommitSwipeBack({
         dragX: finalDragX,
         velocityPxPerSec: velocity,
-        viewportWidth,
+        viewportWidth: width,
       });
 
       if (!shouldCommit) {
-        snapBack(finalDragX);
+        snapBack(velocity);
         return;
       }
 
-      const reducedMotion = prefersReducedMotion();
-      if (reducedMotion) {
-        clearDragStyles(el);
-        onNavigateBack();
+      hapticConfirm();
+
+      if (prefersReducedMotion()) {
+        currentDragX = 0;
+        clearStyles();
+        callbacksRef.current.onNavigateBack();
         return;
       }
 
       isCommitting = true;
-      const exitDurationMs = computeExitDurationMs(
-        finalDragX,
-        velocity,
-        viewportWidth
-      );
-      el.style.transition = `transform ${exitDurationMs}ms ${EASE_OUT_QUART}, opacity ${exitDurationMs}ms ${EASE_OUT_QUART}`;
-      el.style.transform = `translate3d(${viewportWidth}px, 0, 0)`;
-      el.style.opacity = "0.75";
-
-      animationTimerId = window.setTimeout(() => {
-        animationTimerId = undefined;
-        isCommitting = false;
-        onNavigateBack();
-      }, exitDurationMs);
+      activeSpring = animateSpring({
+        from: finalDragX,
+        to: width,
+        velocity: Math.max(velocity, 450),
+        config: {
+          dampingRatio: 1.0,
+          response: 0.24,
+          restDelta: 1.5,
+          restSpeed: 20,
+        },
+        onUpdate: paintFrame,
+        onComplete: () => {
+          activeSpring = null;
+          isCommitting = false;
+          currentDragX = 0;
+          clearStyles();
+          callbacksRef.current.onNavigateBack();
+        },
+      });
     };
 
     const handleTouchCancel = () => {
       if (lock === "horizontal") {
         snapBack();
       } else {
-        clearDragStyles(el);
+        currentDragX = 0;
+        clearStyles();
       }
       resetGestureState();
     };
@@ -283,12 +341,13 @@ export function useSwipeBack({
     el.addEventListener("touchcancel", handleTouchCancel, { passive: true });
 
     return () => {
-      cancelPendingAnimation();
-      clearDragStyles(el);
+      cancelSpring();
+      currentDragX = 0;
+      clearStyles();
       el.removeEventListener("touchstart", handleTouchStart);
       el.removeEventListener("touchmove", handleTouchMove);
       el.removeEventListener("touchend", handleTouchEnd);
       el.removeEventListener("touchcancel", handleTouchCancel);
     };
-  }, [targetRef, enabled, onSwipeStart, onNavigateBack]);
+  }, [enabled, scrimRef, targetRef, underlayRef]);
 }

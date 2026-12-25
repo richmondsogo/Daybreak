@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
-import { Meta, SectionLabel, UiLabel, Wordmark } from "@/components/ui/typography";
+import { BackToFeedLink } from "@/components/back-to-feed-link";
+import { Meta, SectionLabel, Wordmark } from "@/components/ui/typography";
 import { APP_NAME } from "@/lib/brand";
 
 export default function OfflinePage() {
@@ -21,16 +21,12 @@ export default function OfflinePage() {
             You&apos;re offline.
           </SectionLabel>
           <Meta as="p" className="block mb-6">
-            This article hasn&apos;t been cached on this device yet. Saved and
-            recently synced articles remain readable from your list.
+            This article isn&apos;t saved on your device yet.
           </Meta>
-          <Link
-            href="/"
-            className="group inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-muted-foreground transition-colors duration-120 hover:bg-muted/40 hover:text-foreground hover:shadow-elevated focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground"
-          >
-            <ArrowLeft className="h-3.5 w-3.5 icon-nudge-left" aria-hidden="true" />
-            <UiLabel className="text-current">Back to articles</UiLabel>
-          </Link>
+          <BackToFeedLink
+            label="Back to Daybreak"
+            className="rounded-lg px-3 py-2 hover:bg-muted/40 hover:shadow-elevated"
+          />
         </div>
       </div>
     </main>

@@ -16,6 +16,7 @@ import type { NetworkInformationLike } from "@/lib/prefetchStrategy";
 import {
   buildOfflineWarmUrls,
   collectCurrentPageAssetUrls,
+  OFFLINE_SAVED_CACHE,
   readCachedArticleIdsFromBrowserCaches,
 } from "@/lib/offlineCache";
 import { articlePath } from "@/lib/routes";
@@ -54,14 +55,14 @@ function getNavigatorConnection(): NetworkInformationLike | undefined {
     .connection;
 }
 
-function postMessageToSw(message: Record<string, unknown>): void {
+function postMessageToSw(message: Record<string, unknown>): boolean {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
-    return;
+    return false;
   }
   const controller = navigator.serviceWorker.controller;
   if (controller) {
     controller.postMessage(message);
-    return;
+    return true;
   }
   void navigator.serviceWorker.ready
     .then((registration) => {
@@ -70,20 +71,23 @@ function postMessageToSw(message: Record<string, unknown>): void {
     .catch(() => {
       // Ignore SW readiness failures on unsupported/restricted origins.
     });
+  return false;
 }
 
 interface OfflineContextValue {
   isOnline: boolean;
   cachedArticleIds: ReadonlySet<number>;
   isArticleCached: (id: number) => boolean;
-  cacheArticleNow: (id: number) => void;
+  saveArticleOffline: (id: number) => void;
+  removeSavedArticleOffline: (id: number) => void;
 }
 
 const OfflineContext = createContext<OfflineContextValue>({
   isOnline: true,
   cachedArticleIds: EMPTY_CACHED_SET,
   isArticleCached: () => false,
-  cacheArticleNow: () => {},
+  saveArticleOffline: () => {},
+  removeSavedArticleOffline: () => {},
 });
 
 export function OfflineProvider({
@@ -208,6 +212,13 @@ export function OfflineProvider({
     }
 
     const runWarm = () => {
+      // Ensure every saved article lives in the non-evicted Saved cache too.
+      for (const id of savedArticleIds) {
+        postMessageToSw({
+          type: "CACHE_SAVED_ARTICLE",
+          url: articlePath(id),
+        });
+      }
       postMessageToSw({ type: "CACHE_ARTICLES", urls });
     };
 
@@ -238,17 +249,44 @@ export function OfflineProvider({
     };
   }, [articles, isOnline, savedArticleIds]);
 
-  const cacheArticleNow = useCallback(
+  const saveArticleOffline = useCallback(
     (id: number) => {
       if (!Number.isInteger(id) || id <= 0) return;
       if (process.env.NODE_ENV !== "production" || !isOnline) return;
-      postMessageToSw({
-        type: "CACHE_ARTICLES",
-        urls: [articlePath(id)],
+      const path = articlePath(id);
+      const sent = postMessageToSw({
+        type: "CACHE_SAVED_ARTICLE",
+        url: path,
       });
+
+      // Fallback direct Cache Storage write if SW controller isn't attached yet.
+      if (!sent && typeof window !== "undefined" && "caches" in window) {
+        const fullUrl = new URL(path, window.location.origin).toString();
+        void fetch(fullUrl, {
+          credentials: "same-origin",
+          headers: { Accept: "text/html" },
+        })
+          .then(async (res) => {
+            if (!res.ok) return;
+            const cache = await window.caches.open(OFFLINE_SAVED_CACHE);
+            await cache.put(fullUrl, res.clone());
+            const ids = await readCachedArticleIdsFromBrowserCaches();
+            setCachedArticleIds(ids);
+          })
+          .catch(() => {});
+      }
     },
     [isOnline]
   );
+
+  const removeSavedArticleOffline = useCallback((id: number) => {
+    if (!Number.isInteger(id) || id <= 0) return;
+    if (process.env.NODE_ENV !== "production") return;
+    postMessageToSw({
+      type: "REMOVE_SAVED_ARTICLE",
+      url: articlePath(id),
+    });
+  }, []);
 
   const isArticleCached = useCallback(
     (id: number) => cachedArticleIds.has(id),
@@ -260,9 +298,16 @@ export function OfflineProvider({
       isOnline,
       cachedArticleIds,
       isArticleCached,
-      cacheArticleNow,
+      saveArticleOffline,
+      removeSavedArticleOffline,
     }),
-    [isOnline, cachedArticleIds, isArticleCached, cacheArticleNow]
+    [
+      isOnline,
+      cachedArticleIds,
+      isArticleCached,
+      saveArticleOffline,
+      removeSavedArticleOffline,
+    ]
   );
 
   return (

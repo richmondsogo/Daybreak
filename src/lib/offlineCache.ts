@@ -2,6 +2,7 @@ import type { NetworkInformationLike } from "./prefetchStrategy";
 import { articlePath, parseArticleIdFromPath } from "./routes";
 
 export const OFFLINE_CACHE_VERSION = "v1";
+export const OFFLINE_SAVED_CACHE = `daybreak-saved-${OFFLINE_CACHE_VERSION}`;
 export const OFFLINE_PAGES_CACHE = `daybreak-pages-${OFFLINE_CACHE_VERSION}`;
 export const OFFLINE_RSC_CACHE = `daybreak-rsc-${OFFLINE_CACHE_VERSION}`;
 export const OFFLINE_STATIC_CACHE = `daybreak-static-${OFFLINE_CACHE_VERSION}`;
@@ -148,7 +149,11 @@ export async function readCachedArticleIdsFromBrowserCaches(): Promise<
 
   try {
     const urls: string[] = [];
-    for (const cacheName of [OFFLINE_PAGES_CACHE, OFFLINE_RSC_CACHE]) {
+    for (const cacheName of [
+      OFFLINE_SAVED_CACHE,
+      OFFLINE_PAGES_CACHE,
+      OFFLINE_RSC_CACHE,
+    ]) {
       const hasCache = await window.caches.has(cacheName);
       if (!hasCache) continue;
       const cache = await window.caches.open(cacheName);
