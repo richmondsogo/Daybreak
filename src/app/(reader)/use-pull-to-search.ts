@@ -8,6 +8,8 @@ import {
   computePullSearchProgress,
   detectPullSearchLock,
   isPullSearchArmed,
+  PULL_SEARCH_FLICK_VELOCITY_PX_S,
+  PULL_SEARCH_MIN_FLICK_PX,
   shouldOpenQuickJumpOnPullRelease,
   type PullSearchLock,
 } from "@/lib/pullToSearch";
@@ -100,6 +102,7 @@ export function usePullToSearch({
     let lock: PullSearchLock = "pending";
     let samples: SwipeSample[] = [];
     let wasArmed = false;
+    let wasReleaseArmed = false;
     let activeAnim: AnimationPlaybackControlsWithThen | null = null;
 
     const paintPull = (pullY: number) => {
@@ -161,6 +164,7 @@ export function usePullToSearch({
       lock = "pending";
       samples = [];
       wasArmed = false;
+      wasReleaseArmed = false;
     };
 
     const handleTouchStart = (event: TouchEvent) => {
@@ -246,8 +250,17 @@ export function usePullToSearch({
 
       const pullY = applyPullRubberBand(dy - lockOffsetY);
       const armed = isPullSearchArmed(pullY);
+      const flickArmed =
+        pullY >= PULL_SEARCH_MIN_FLICK_PX &&
+        computeSwipeVelocity(samples, performance.now()) >=
+          PULL_SEARCH_FLICK_VELOCITY_PX_S;
+      const releaseArmed = armed || flickArmed;
+
+      if (releaseArmed !== wasReleaseArmed) {
+        wasReleaseArmed = releaseArmed;
+        callbacksRef.current.onArmedChange?.(releaseArmed);
+      }
       if (armed !== wasArmed) {
-        callbacksRef.current.onArmedChange?.(armed);
         if (callbacksRef.current.onThresholdCross) {
           callbacksRef.current.onThresholdCross();
         } else {

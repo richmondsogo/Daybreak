@@ -195,7 +195,7 @@ function QuickJumpModal({
         }
       }}
       onKeyDown={handleKeyDown}
-      className="fixed inset-0 z-50 flex items-start justify-center bg-background/75 px-4 pt-16 sm:pt-[14vh] backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center overscroll-contain bg-background/75 px-4 pt-16 sm:pt-[14vh] backdrop-blur-sm"
     >
       <div className="w-full max-w-[580px] overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-[0_20px_50px_-12px_rgba(0,0,0,0.18)] dark:shadow-[0_24px_64px_-12px_rgba(0,0,0,0.72)]">
         <div className="flex h-14 items-center gap-3 border-b border-border/60 px-5">
@@ -207,7 +207,9 @@ function QuickJumpModal({
           <Input
             ref={inputRef}
             autoFocus
-            type="text"
+            type="search"
+            inputMode="search"
+            enterKeyHint="search"
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
@@ -217,7 +219,7 @@ function QuickJumpModal({
             aria-label="Filter articles"
             autoComplete="off"
             spellCheck={false}
-            className="h-full border-0 bg-transparent px-0 shadow-none focus-visible:border-0 focus-visible:ring-0 dark:bg-transparent"
+            className="h-full border-0 bg-transparent px-0 shadow-none focus-visible:border-0 focus-visible:ring-0 dark:bg-transparent [&::-webkit-search-cancel-button]:hidden"
           />
         </div>
 

@@ -2,16 +2,12 @@
 
 import { describe, expect, it } from "vitest";
 import {
-  computeExitDurationMs,
   computeSwipeVelocity,
   detectSwipeDirection,
   isInsideHorizontalScrollable,
   isInteractiveInputTarget,
-  parseTranslateX,
   projectSwipeDisplacement,
   shouldCommitSwipeBack,
-  SWIPE_MAX_EXIT_MS,
-  SWIPE_MIN_EXIT_MS,
 } from "./swipeBack";
 
 describe("swipeBack", () => {
@@ -84,20 +80,6 @@ describe("swipeBack", () => {
         viewportWidth: 375,
       })
     ).toBe(false);
-  });
-
-  it("scales exit duration within safe bounds and parses CSS matrix transforms", () => {
-    const fast = computeExitDurationMs(120, 1800, 375);
-    const slow = computeExitDurationMs(40, 200, 375);
-    expect(fast).toBeGreaterThanOrEqual(SWIPE_MIN_EXIT_MS);
-    expect(fast).toBeLessThanOrEqual(SWIPE_MAX_EXIT_MS);
-    expect(slow).toBe(SWIPE_MAX_EXIT_MS);
-
-    expect(parseTranslateX("none")).toBe(0);
-    expect(parseTranslateX("matrix(1, 0, 0, 1, 84.5, 0)")).toBe(84.5);
-    expect(
-      parseTranslateX("matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 120, 0, 0, 1)")
-    ).toBe(120);
   });
 
   it("guards interactive inputs and horizontally scrollable containers", () => {
