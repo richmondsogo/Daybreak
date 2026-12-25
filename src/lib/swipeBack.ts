@@ -6,8 +6,6 @@ export const SWIPE_FLICK_VELOCITY_PX_S = 420;
 export const SWIPE_REVERSE_CANCEL_VELOCITY_PX_S = -250;
 export const SWIPE_VELOCITY_WINDOW_MS = 100;
 export const SWIPE_DECELERATION_RATE = 0.996;
-export const SWIPE_MIN_EXIT_MS = 130;
-export const SWIPE_MAX_EXIT_MS = 220;
 
 export type SwipeDirectionLock = "pending" | "horizontal" | "vertical";
 
@@ -113,45 +111,6 @@ export function shouldCommitSwipeBack({
   }
 
   return false;
-}
-
-/**
- * Scales exit slide duration to remaining travel distance and release velocity.
- */
-export function computeExitDurationMs(
-  dragX: number,
-  velocityPxPerSec: number,
-  viewportWidth: number
-): number {
-  const remaining = Math.max(0, viewportWidth - dragX);
-  if (remaining === 0) {
-    return SWIPE_MIN_EXIT_MS;
-  }
-  const speed = Math.max(velocityPxPerSec, 900);
-  const idealMs = (remaining / speed) * 1000;
-  return Math.round(
-    Math.max(SWIPE_MIN_EXIT_MS, Math.min(SWIPE_MAX_EXIT_MS, idealMs))
-  );
-}
-
-/**
- * Extracts the horizontal translateX pixel value from a computed CSS matrix.
- */
-export function parseTranslateX(transform: string | null | undefined): number {
-  if (!transform || transform === "none") {
-    return 0;
-  }
-  const m2d = /^matrix\(([^)]+)\)$/.exec(transform);
-  if (m2d) {
-    const tx = Number.parseFloat(m2d[1].split(",")[4] ?? "0");
-    return Number.isFinite(tx) ? tx : 0;
-  }
-  const m3d = /^matrix3d\(([^)]+)\)$/.exec(transform);
-  if (m3d) {
-    const tx = Number.parseFloat(m3d[1].split(",")[12] ?? "0");
-    return Number.isFinite(tx) ? tx : 0;
-  }
-  return 0;
 }
 
 const INTERACTIVE_INPUT_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);

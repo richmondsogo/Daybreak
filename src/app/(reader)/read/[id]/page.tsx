@@ -239,7 +239,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
             href={article.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="group inline-flex items-center text-muted-foreground hover:text-foreground transition-[color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground rounded-sm"
+            className="group -m-1.5 inline-flex items-center rounded-sm p-1.5 text-muted-foreground transition-[color,transform] duration-150 hover:text-foreground active:scale-[0.94] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground"
             title="Open original article"
             aria-label="Open original article"
           >

@@ -196,8 +196,8 @@ describe("SidebarSwipeRow", () => {
       )!;
       expect(rightTray.getAttribute("data-full-armed")).toBe("true");
       expect(rightTray.getAttribute("data-activated")).toBe("true");
-      expect(rightTray.className).toContain("bg-muted");
-      expect(rightTray.className).not.toContain("bg-foreground");
+      expect(rightTray.className).toContain("bg-foreground/[0.11]");
+      expect(rightTray.className).not.toMatch(/(?:^|\s)bg-foreground(?:\s|$)/);
       // Save button shifts by half of (offsetX + 88) to stay centered in the revealed area
       expect(saveBtn.style.transform).toMatch(/^translate3d\(-\d+(\.\d+)?px, 0, 0\)$/);
 

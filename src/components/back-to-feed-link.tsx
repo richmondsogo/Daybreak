@@ -25,7 +25,7 @@ export function BackToFeedLink({
         hapticTick();
       }}
       className={cn(
-        "group relative inline-flex items-center gap-1.5 rounded-sm text-muted-foreground transition-[color,transform] duration-150 hover:text-foreground active:scale-[0.96] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground",
+        "group relative -ml-1.5 inline-flex items-center gap-1.5 rounded-sm px-1.5 py-1 text-muted-foreground transition-[color,transform] duration-150 hover:text-foreground active:scale-[0.96] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground",
         className
       )}
     >

@@ -11,6 +11,7 @@ import {
   UiLabelSmall,
 } from "@/components/ui/typography";
 import { APP_NAME } from "@/lib/brand";
+import { attachHapticTrigger, hapticConfirm } from "@/lib/haptics";
 import {
   isValidNewsletterEmail,
   NEWSLETTER_DISMISSED_EVENT,
@@ -167,10 +168,11 @@ export function NewsletterSignupCard({
       />
 
       <button
+        ref={attachHapticTrigger}
         type="button"
         onClick={persistDismissed}
         aria-label="Dismiss newsletter signup"
-        className="absolute top-2.5 right-2.5 z-10 flex size-6 cursor-pointer items-center justify-center rounded-full bg-foreground/8 text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-foreground/15 hover:text-foreground active:scale-[0.92] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground"
+        className="absolute top-2.5 right-2.5 z-10 flex size-6 cursor-pointer items-center justify-center rounded-full bg-foreground/8 text-muted-foreground transition-[background-color,color,transform] duration-150 after:absolute after:-inset-2 after:content-[''] hover:bg-foreground/15 hover:text-foreground active:scale-[0.92] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground"
       >
         <X className="size-3.5" strokeWidth={2} aria-hidden="true" />
       </button>
@@ -209,6 +211,10 @@ export function NewsletterSignupCard({
                   <Input
                     id={inputId}
                     type="email"
+                    inputMode="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    enterKeyHint="send"
                     autoComplete="email"
                     placeholder="tunde@sardine.com"
                     required
@@ -224,8 +230,12 @@ export function NewsletterSignupCard({
                     className="pr-12"
                   />
                   <button
+                    ref={attachHapticTrigger}
                     type="submit"
                     disabled={!canSubmit}
+                    onClick={() => {
+                      if (canSubmit) hapticConfirm();
+                    }}
                     aria-label="Subscribe to Daily Digest"
                     className={cn(
                       "absolute top-1/2 right-1 flex size-8 -translate-y-1/2 items-center justify-center rounded-full transition-[background-color,color,opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.94] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--selection)]",

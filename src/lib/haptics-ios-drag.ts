@@ -165,11 +165,20 @@ export function mountIosHapticDrag(element: HTMLElement): HapticDragHandle {
   };
 
   const handleTouchEnd = (event: TouchEvent) => {
+    const isCleanRelease =
+      Boolean(activeTouchController) &&
+      event.type !== "touchcancel" &&
+      event.touches.length === 0;
+
+    // Fire the completion flip BEFORE closing active touch tracking so slow
+    // drags (>= 225ms) that already crossed the threshold get a distinct
+    // completion tick right on release.
+    if (isCleanRelease && didFlipThisTouch && armedForRelease) {
+      performFlip();
+    }
+
     const shouldSuppressNativeToggle =
-      !activeTouchController ||
-      event.type === "touchcancel" ||
-      event.touches.length > 0 ||
-      (!didFlipThisTouch && !armedForRelease);
+      !isCleanRelease || (!didFlipThisTouch && !armedForRelease);
 
     if (shouldSuppressNativeToggle) {
       if (event.cancelable) {

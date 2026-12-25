@@ -297,7 +297,7 @@ export function PwaInstallPrompt({ className }: PwaInstallPromptProps) {
           type="button"
           onClick={persistDismissed}
           aria-label="Dismiss install prompt"
-          className="absolute top-2 right-2 z-10 flex size-6 cursor-pointer items-center justify-center rounded-full bg-foreground/8 text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-foreground/15 hover:text-foreground active:scale-[0.92] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground"
+          className="absolute top-2 right-2 z-10 flex size-6 cursor-pointer items-center justify-center rounded-full bg-foreground/8 text-muted-foreground transition-[background-color,color,transform] duration-150 after:absolute after:-inset-2 after:content-[''] hover:bg-foreground/15 hover:text-foreground active:scale-[0.92] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground"
         >
           <X className="size-3.5" strokeWidth={2} aria-hidden="true" />
         </button>

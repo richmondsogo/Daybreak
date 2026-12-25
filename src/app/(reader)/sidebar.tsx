@@ -260,13 +260,18 @@ function SidebarInner({
     surface.addEventListener("touchstart", handleHeaderTouchStart, {
       passive: true,
     });
+    // Capture phase ensures `setArmed(true)` runs before the child switch's
+    // own `touchend` listener suppresses untoggled taps.
     surface.addEventListener("touchend", handleHeaderTouchEnd, {
+      capture: true,
       passive: true,
     });
 
     return () => {
       surface.removeEventListener("touchstart", handleHeaderTouchStart);
-      surface.removeEventListener("touchend", handleHeaderTouchEnd);
+      surface.removeEventListener("touchend", handleHeaderTouchEnd, {
+        capture: true,
+      });
       handle.destroy();
       headerDragHandleRef.current = null;
     };

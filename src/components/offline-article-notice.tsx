@@ -1,3 +1,5 @@
+"use client";
+
 import { ArrowLeft } from "lucide-react";
 import type { SidebarArticle } from "@/db/articles";
 import {
@@ -6,6 +8,7 @@ import {
   SectionLabel,
   UiLabel,
 } from "@/components/ui/typography";
+import { attachHapticTrigger, hapticTick } from "@/lib/haptics";
 
 interface OfflineArticleNoticeProps {
   article: Pick<
@@ -41,9 +44,13 @@ export function OfflineArticleNotice({
       {onBack ? (
         <div className="mb-8 md:hidden">
           <button
+            ref={attachHapticTrigger}
             type="button"
-            onClick={onBack}
-            className="group inline-flex items-center gap-1.5 rounded-sm text-muted-foreground transition-[color,transform] duration-150 hover:text-foreground active:scale-[0.96] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground"
+            onClick={() => {
+              hapticTick();
+              onBack();
+            }}
+            className="group relative -ml-1.5 inline-flex items-center gap-1.5 rounded-sm px-1.5 py-1 text-muted-foreground transition-[color,transform] duration-150 hover:text-foreground active:scale-[0.96] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground"
           >
             <ArrowLeft className="h-3.5 w-3.5 icon-nudge-left" aria-hidden="true" />
             <UiLabel>Back</UiLabel>

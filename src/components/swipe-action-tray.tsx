@@ -82,8 +82,8 @@ export function SwipeActionTray({
         "absolute inset-0 flex items-center rounded-lg transition-[background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] select-none motion-reduce:transition-none",
         side === "left" ? "justify-start" : "justify-end",
         isActivated
-          ? "bg-muted text-foreground shadow-elevated ring-1 ring-inset ring-foreground/20"
-          : "bg-muted/45 text-muted-foreground",
+          ? "bg-foreground/[0.11] text-foreground shadow-elevated ring-1 ring-inset ring-foreground/20"
+          : "bg-foreground/[0.045] text-muted-foreground",
         isOpen ? "pointer-events-auto" : "pointer-events-none"
       )}
     >
