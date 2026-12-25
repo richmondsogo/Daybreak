@@ -32,7 +32,7 @@ Daybreak (`medium-reader`) is a personal reading application. It ingests Medium 
 | Next.js App Router (Dynamic SSR via src/app)                      |
 |  - Single Cached DB Connection (globalThis.__mediumReaderDb)      |
 |  - React Server Components (direct async DB reads)                |
-|  - Server Actions (direct async DB writes / status updates)       |
+|  - Client-Side Read State (localStorage via ReadStateProvider)    |
 |  - Resilient Image Pipeline (URL rewrite + retries + fallback)    |
 |  - Shared Design Tokens (src/components/ui/typography.tsx)        |
 +---------------------------------+---------------------------------+

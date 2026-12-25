@@ -3,9 +3,11 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Sidebar } from "./sidebar";
-import { ReadStateProvider } from "./read-state-context";
+import { ReadStateProvider, useReadState } from "./read-state-context";
 import { useSwipeBack } from "./use-swipe-back";
+import { useReaderKeyboard } from "./use-reader-keyboard";
 import { ArticleSkeleton } from "@/components/article-skeleton";
+import { QuickJumpDialog } from "@/components/quick-jump-dialog";
 import type { SidebarArticle } from "@/db/articles";
 import {
   articlePath,
@@ -67,6 +69,51 @@ function applyReaderScroll(
   }
 }
 
+function ReaderKeyboardLayer({
+  articles,
+  currentArticleId,
+  onNavigateToArticle,
+}: {
+  articles: SidebarArticle[];
+  currentArticleId: number | null;
+  onNavigateToArticle: (article: SidebarArticle) => void;
+}) {
+  const { isLocallyRead, toggleReadLocally } = useReadState();
+  const [quickJumpOpen, setQuickJumpOpen] = useState(false);
+
+  const handleToggleQuickJump = useCallback(() => {
+    setQuickJumpOpen((prev) => !prev);
+  }, []);
+
+  const handleOpenQuickJump = useCallback(() => {
+    setQuickJumpOpen(true);
+  }, []);
+
+  const handleCloseQuickJump = useCallback(() => {
+    setQuickJumpOpen(false);
+  }, []);
+
+  useReaderKeyboard({
+    articles,
+    currentArticleId,
+    quickJumpOpen,
+    onToggleQuickJump: handleToggleQuickJump,
+    onOpenQuickJump: handleOpenQuickJump,
+    onOpenArticle: onNavigateToArticle,
+    onToggleRead: toggleReadLocally,
+  });
+
+  return (
+    <QuickJumpDialog
+      open={quickJumpOpen}
+      articles={articles}
+      isLocallyRead={isLocallyRead}
+      onSelect={onNavigateToArticle}
+      onClose={handleCloseQuickJump}
+    />
+  );
+}
+
 export function ReaderShell({
   children,
   articles,
@@ -115,6 +162,23 @@ export function ReaderShell({
       setPendingNav({ article, fromPathname: pathname });
     },
     [pathname, pendingNav, router, showArticlePane]
+  );
+
+  const handleKeyboardNavigateArticle = useCallback(
+    (article: SidebarArticle) => {
+      handleSelectArticle(article);
+      const targetHref = articlePath(article.id);
+      if (targetHref !== pathname) {
+        router.push(targetHref);
+      }
+      if (typeof document !== "undefined") {
+        const row = document.querySelector<HTMLElement>(
+          `aside li[data-article-id="${article.id}"]`
+        );
+        row?.scrollIntoView?.({ block: "nearest" });
+      }
+    },
+    [handleSelectArticle, pathname, router]
   );
 
   const handleCancelPending = useCallback(() => {
@@ -361,6 +425,11 @@ export function ReaderShell({
 
   return (
     <ReadStateProvider>
+      <ReaderKeyboardLayer
+        articles={articles}
+        currentArticleId={pendingArticle?.id ?? activeArticleId}
+        onNavigateToArticle={handleKeyboardNavigateArticle}
+      />
       <div className="flex min-h-dvh md:h-dvh w-full overflow-x-clip md:overflow-hidden bg-background">
         <Sidebar
           articles={articles}

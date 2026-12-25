@@ -16,7 +16,7 @@ export const sourceCandidateSchema = z.object({
 
 export type SourceCandidate = z.infer<typeof sourceCandidateSchema>;
 
-export type SourceKind = "feed" | "brutalist" | "lite-cnn";
+export type SourceKind = "feed";
 
 export interface SourceDefinition {
   id: string;

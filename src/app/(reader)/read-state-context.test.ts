@@ -6,8 +6,10 @@ import {
   READ_STATE_STORAGE_KEY,
   getReadArticleIdsSnapshot,
   markArticleReadInBrowser,
+  markArticleUnreadInBrowser,
   resetBrowserReadStateForTests,
   subscribeToReadState,
+  toggleArticleReadInBrowser,
 } from "./read-state-context";
 
 afterEach(() => {
@@ -52,5 +54,24 @@ describe("browser localStorage read state", () => {
     );
     const snapshot = getReadArticleIdsSnapshot();
     expect([...snapshot]).toEqual([17, 23]);
+  });
+
+  it("marks articles unread and toggles local read state cleanly", () => {
+    const onStoreChange = vi.fn();
+    const unsubscribe = subscribeToReadState(onStoreChange);
+
+    expect(toggleArticleReadInBrowser(7)).toBe(true);
+    expect(getReadArticleIdsSnapshot().has(7)).toBe(true);
+    expect(onStoreChange).toHaveBeenCalledTimes(1);
+
+    expect(toggleArticleReadInBrowser(7)).toBe(false);
+    expect(getReadArticleIdsSnapshot().has(7)).toBe(false);
+    expect(onStoreChange).toHaveBeenCalledTimes(2);
+
+    // Unmarking an already-unread ID is a no-op
+    markArticleUnreadInBrowser(7);
+    expect(onStoreChange).toHaveBeenCalledTimes(2);
+
+    unsubscribe();
   });
 });

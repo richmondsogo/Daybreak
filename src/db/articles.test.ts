@@ -211,6 +211,7 @@ describe("db/articles", () => {
       // Verify selected fields on first item
       expect(results[0]).toEqual({
         id: expect.any(Number),
+        url: "https://example.com/item2",
         title: "Item 2",
         authorName: "Author 2",
         publicationName: null,

@@ -140,6 +140,7 @@ export async function listArticles(
   return await db
     .select({
       id: articles.id,
+      url: articles.url,
       title: articles.title,
       authorName: articles.authorName,
       publicationName: articles.publicationName,

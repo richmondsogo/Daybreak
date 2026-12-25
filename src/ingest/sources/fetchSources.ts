@@ -10,10 +10,6 @@ import { resolveExternalVideoWidgets } from "../resolveExternalVideos";
 import { extractSubtitle, validateSubtitle } from "../extractSubtitle";
 import type { HttpFetchFn } from "../httpFetch";
 import { parseFeed } from "./parseFeed";
-import {
-  parseBrutalistReport,
-  parseLiteCnn,
-} from "./parseHtmlSources";
 import type {
   PerSourceResult,
   SourceCandidate,
@@ -45,14 +41,7 @@ function parseSourceCandidates(
       ? source.maxItems * FETCH_CANDIDATE_POOL_MULTIPLIER
       : source.maxItems;
 
-  switch (source.kind) {
-    case "feed":
-      return parseFeed(body, source, candidateLimit);
-    case "brutalist":
-      return parseBrutalistReport(body, source, candidateLimit);
-    case "lite-cnn":
-      return parseLiteCnn(body, source, candidateLimit);
-  }
+  return parseFeed(body, source, candidateLimit);
 }
 
 function isHtmlContentType(contentType?: string): boolean {
@@ -62,6 +51,16 @@ function isHtmlContentType(contentType?: string): boolean {
 
 function computeReadingTimeMinutes(wordCount: number): number {
   return Math.max(1, Math.round(wordCount / WORDS_PER_MINUTE));
+}
+
+function stripTrailingSourceSuffix(title: string, sourceName: string): string {
+  const trimmed = title.trim();
+  const escaped = sourceName.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (!escaped) return trimmed;
+  const cleaned = trimmed
+    .replace(new RegExp(`\\s*(?:\\||—|–|-|·|:)\\s*${escaped}$`, "i"), "")
+    .trim();
+  return cleaned.length >= 8 ? cleaned : trimmed;
 }
 
 const KOTTKE_VIDEO_LINK_HINT_RE =
@@ -189,7 +188,10 @@ async function resolveCandidateArticle(
       )
     : extracted.contentMarkdown;
 
-  const finalTitle = extracted.title || candidate.title;
+  const finalTitle = stripTrailingSourceSuffix(
+    extracted.title || candidate.title,
+    candidate.sourceName
+  );
   const cleaned = cleanArticleMarkdown(resolvedMarkdown, finalTitle);
   const subtitleResult = extractSubtitle({
     html: fetched.html,
@@ -261,7 +263,7 @@ export async function fetchSources(
     };
 
     try {
-      const feedRes = await httpFetch(source.url);
+      const feedRes = await httpFetch(source.url, { timeoutMs: 25000 });
       if (feedRes.httpStatus < 200 || feedRes.httpStatus >= 300) {
         throw new Error(`HTTP ${feedRes.httpStatus} fetching ${source.url}`);
       }

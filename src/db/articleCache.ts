@@ -61,14 +61,6 @@ export function setCachedArticle(
   });
 }
 
-export function markCachedArticleRead(id: number): void {
-  const store = getStore();
-  const entry = store.get(id);
-  if (entry && !entry.article.isRead) {
-    entry.article = { ...entry.article, isRead: true };
-  }
-}
-
 export function clearArticleCache(): void {
   getStore().clear();
 }

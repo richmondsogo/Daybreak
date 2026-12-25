@@ -46,14 +46,13 @@ medium-reader/
 │   │   ├── globals.css           # Tailwind v4 tokens, prefers-color-scheme, .article-prose
 │   │   ├── icon.svg              # Daybreak tab icon (only graphic in the app)
 │   │   └── layout.tsx            # Root HTML/font layout (IBM Plex Sans + Geist Mono)
-│   ├── cli/                      # CLI entrypoints (fetch-digests, purge-old-articles, inspect-db, backfill-subtitles)
+│   ├── cli/                      # CLI entrypoints (fetch-digests, fetch-sources, source-lab, purge-old-articles, inspect-db, backfill-*)
 │   ├── components/
 │   │   ├── ui/typography.tsx     # Single source of truth for all UI text roles
 │   │   └── article-image.tsx     # Resilient article image component with fallback handling
 │   ├── db/                       # SQLite client, Drizzle schema, and repository functions
 │   ├── ingest/                   # Pure ingestion pipeline modules + colocated *.test.ts
-│   ├── lib/                      # Shared utilities (env, ingest-env, brand, routes, cleanArticleMarkdown)
-│   └── server/                   # Next.js Server Actions (markArticleReadAction)
+│   └── lib/                      # Shared utilities (env, ingest-env, brand, routes, cleanArticleMarkdown)
 ├── AGENTS.md                     # Primary agent instructions & conventions
 ├── BUILD_PROTOCOL.md             # Step-by-step execution & verification protocol
 ├── CONTEXT.md                    # Domain model & bounded contexts

@@ -178,6 +178,7 @@ export function Sidebar({
           return (
             <li
               key={article.id}
+              data-article-id={article.id}
               className="m-0 p-0 scroll-my-3 [content-visibility:auto] [contain-intrinsic-size:auto_68px]"
             >
               <Link
