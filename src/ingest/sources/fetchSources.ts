@@ -3,8 +3,10 @@ import { getExistingOkArticleUrls, upsertArticle, type InsertArticle } from "../
 import { finishIngestRun, startIngestRun } from "../../db/ingestRuns";
 import { cleanArticleMarkdown } from "../../lib/cleanArticleMarkdown";
 import { extractLeadImageUrl } from "../../lib/extractLeadImage";
+import { countVideoEmbedsInMarkdown } from "../../lib/videoEmbeds";
 import { assessCompleteness, isBlockedOrErrorPage } from "../completeness";
 import { extractArticleContent, htmlFragmentToMarkdown } from "../extractArticleContent";
+import { resolveExternalVideoWidgets } from "../resolveExternalVideos";
 import { extractSubtitle, validateSubtitle } from "../extractSubtitle";
 import type { HttpFetchFn } from "../httpFetch";
 import { parseFeed } from "./parseFeed";
@@ -62,6 +64,18 @@ function computeReadingTimeMinutes(wordCount: number): number {
   return Math.max(1, Math.round(wordCount / WORDS_PER_MINUTE));
 }
 
+const KOTTKE_VIDEO_LINK_HINT_RE =
+  /https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch|shorts|live)|youtu\.be\/|vimeo\.com\/\d)/i;
+
+function isKottkeHost(rawUrl: string): boolean {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return host === "kottke.org" || host === "www.kottke.org";
+  } catch {
+    return false;
+  }
+}
+
 async function resolveCandidateArticle(
   candidate: SourceCandidate,
   httpFetch: HttpFetchFn
@@ -69,12 +83,49 @@ async function resolveCandidateArticle(
   if (candidate.contentMode === "inline") {
     const inline = htmlFragmentToMarkdown(
       candidate.inlineHtml ?? "",
-      candidate.url
+      candidate.url,
+      { preserveUnresolvedVideoWidgets: true }
     );
 
     if (inline.wordCount >= INLINE_MIN_WORDS) {
+      let resolvedInline = inline.unresolvedVideoWidgets?.length
+        ? await resolveExternalVideoWidgets(
+            inline.contentMarkdown,
+            inline.unresolvedVideoWidgets,
+            { httpFetch }
+          )
+        : inline.contentMarkdown;
+      let resolvedWordCount = inline.wordCount;
+
+      // Kottke's RSS omits `<lite-youtube>` / `<lite-vimeo>` cards on link-blog posts;
+      // when a Kottke RSS post links to YouTube/Vimeo without an inline embed, upgrade from the web post.
+      if (
+        isKottkeHost(candidate.url) &&
+        countVideoEmbedsInMarkdown(resolvedInline) === 0 &&
+        KOTTKE_VIDEO_LINK_HINT_RE.test(candidate.inlineHtml ?? "")
+      ) {
+        try {
+          const webRes = await httpFetch(candidate.url, { timeoutMs: 12000 });
+          if (webRes.httpStatus >= 200 && webRes.httpStatus < 300) {
+            const webExt = extractArticleContent(
+              webRes.html,
+              webRes.finalUrl || candidate.url
+            );
+            if (
+              webExt.wordCount >= Math.floor(inline.wordCount * 0.8) &&
+              countVideoEmbedsInMarkdown(webExt.contentMarkdown) > 0
+            ) {
+              resolvedInline = webExt.contentMarkdown;
+              resolvedWordCount = webExt.wordCount;
+            }
+          }
+        } catch {
+          // Keep RSS inline body if web upgrade fails
+        }
+      }
+
       const cleaned = cleanArticleMarkdown(
-        inline.contentMarkdown,
+        resolvedInline,
         candidate.title
       );
       const subtitleResult = validateSubtitle({
@@ -92,8 +143,8 @@ async function resolveCandidateArticle(
           snippet: candidate.snippet,
           subtitle: subtitleResult.subtitle || null,
           contentMarkdown: cleaned,
-          wordCount: inline.wordCount,
-          readingTimeMinutes: computeReadingTimeMinutes(inline.wordCount),
+          wordCount: resolvedWordCount,
+          readingTimeMinutes: computeReadingTimeMinutes(resolvedWordCount),
           memberOnly: false,
           fetchStatus: "ok",
           fetchedVia: "direct",
@@ -123,14 +174,23 @@ async function resolveCandidateArticle(
 
   const extracted = extractArticleContent(
     fetched.html,
-    fetched.finalUrl || candidate.url
+    fetched.finalUrl || candidate.url,
+    { preserveUnresolvedVideoWidgets: true }
   );
   if (extracted.wordCount < FETCH_MIN_WORDS) {
     return { skipReason: `extracted content too short (${extracted.wordCount} words)` };
   }
 
+  const resolvedMarkdown = extracted.unresolvedVideoWidgets?.length
+    ? await resolveExternalVideoWidgets(
+        extracted.contentMarkdown,
+        extracted.unresolvedVideoWidgets,
+        { httpFetch }
+      )
+    : extracted.contentMarkdown;
+
   const finalTitle = extracted.title || candidate.title;
-  const cleaned = cleanArticleMarkdown(extracted.contentMarkdown, finalTitle);
+  const cleaned = cleanArticleMarkdown(resolvedMarkdown, finalTitle);
   const subtitleResult = extractSubtitle({
     html: fetched.html,
     via: "direct",

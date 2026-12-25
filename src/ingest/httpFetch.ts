@@ -5,11 +5,54 @@ export type HttpFetchResult = {
   finalUrl?: string;
 };
 
-export type HttpFetchFn = (url: string) => Promise<HttpFetchResult>;
+export type HttpFetchOptions = {
+  timeoutMs?: number;
+  maxBytes?: number;
+};
 
-export async function httpFetch(url: string): Promise<HttpFetchResult> {
+export type HttpFetchFn = (
+  url: string,
+  options?: HttpFetchOptions
+) => Promise<HttpFetchResult>;
+
+async function readResponseText(
+  response: Response,
+  maxBytes?: number
+): Promise<string> {
+  if (!maxBytes || maxBytes <= 0 || !response.body) {
+    return response.text();
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (totalBytes < maxBytes) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        const remaining = maxBytes - totalBytes;
+        const slice =
+          value.byteLength > remaining ? value.subarray(0, remaining) : value;
+        chunks.push(slice);
+        totalBytes += slice.byteLength;
+      }
+    }
+  } finally {
+    reader.cancel().catch(() => {});
+  }
+
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+export async function httpFetch(
+  url: string,
+  options?: HttpFetchOptions
+): Promise<HttpFetchResult> {
+  const timeoutMs = options?.timeoutMs ?? 15000;
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const response = await fetch(url, {
@@ -23,7 +66,7 @@ export async function httpFetch(url: string): Promise<HttpFetchResult> {
       },
     });
 
-    const html = await response.text();
+    const html = await readResponseText(response, options?.maxBytes);
     return {
       html,
       httpStatus: response.status,
@@ -32,7 +75,7 @@ export async function httpFetch(url: string): Promise<HttpFetchResult> {
     };
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
-      throw new Error(`Fetch timed out after 15000ms: ${url}`);
+      throw new Error(`Fetch timed out after ${timeoutMs}ms: ${url}`);
     }
     throw new Error(
       `Network failure fetching ${url}: ${error instanceof Error ? error.message : String(error)}`

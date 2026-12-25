@@ -1,5 +1,6 @@
 import { fetchArticleHtml } from "./fetchArticleHtml";
 import { extractArticleContent } from "./extractArticleContent";
+import { resolveExternalVideoWidgets } from "./resolveExternalVideos";
 import { assessCompleteness } from "./completeness";
 import { extractSubtitle } from "./extractSubtitle";
 import { cleanArticleMarkdown } from "../lib/cleanArticleMarkdown";
@@ -33,10 +34,19 @@ export async function fetchAndExtractArticle(
 
   const completeness = assessCompleteness(result.html);
   const fetchStatus = completeness === "complete" ? "ok" : "partial";
-  const extracted = extractArticleContent(result.html, result.finalUrl || url);
+  const extracted = extractArticleContent(result.html, result.finalUrl || url, {
+    preserveUnresolvedVideoWidgets: true,
+  });
+  const resolvedMarkdown = extracted.unresolvedVideoWidgets?.length
+    ? await resolveExternalVideoWidgets(
+        extracted.contentMarkdown,
+        extracted.unresolvedVideoWidgets,
+        { httpFetch: deps.httpFetch }
+      )
+    : extracted.contentMarkdown;
 
   const titleForCleaning = extracted.title || fallback.title || "";
-  const cleanedMarkdown = cleanArticleMarkdown(extracted.contentMarkdown, titleForCleaning);
+  const cleanedMarkdown = cleanArticleMarkdown(resolvedMarkdown, titleForCleaning);
   const subtitleResult = extractSubtitle({
     html: result.html,
     via: result.via,
@@ -46,7 +56,7 @@ export async function fetchAndExtractArticle(
 
   return {
     url,
-    contentMarkdown: extracted.contentMarkdown,
+    contentMarkdown: resolvedMarkdown,
     cleanedMarkdown,
     extractedTitle: extracted.title,
     extractedByline: extracted.byline,

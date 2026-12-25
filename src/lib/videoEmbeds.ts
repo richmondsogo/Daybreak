@@ -19,6 +19,8 @@ export interface ParsedVideoEmbed {
   posterUrl?: string;
   aspectRatio?: string;
   aspect: VideoAspect;
+  loop?: boolean;
+  fps?: number;
 }
 
 export const DAYBREAK_VIDEO_MARKER = "daybreak-video";
@@ -71,6 +73,13 @@ const GENERIC_VIDEO_TITLES = new Set([
 ]);
 
 const RATIO_TOKEN_RE = /^(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/;
+
+export function sanitizeFps(raw?: string | number | null): number | undefined {
+  if (raw === undefined || raw === null || raw === "") return undefined;
+  const parsed = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 1 || parsed > 120) return undefined;
+  return Math.round(parsed * 100) / 100;
+}
 
 export function sanitizeVideoTitle(raw?: string | null): string | undefined {
   if (!raw) return undefined;
@@ -222,6 +231,8 @@ export interface ResolveVideoOptions {
   aspectRatio?: string;
   portrait?: boolean;
   forceNative?: boolean;
+  loop?: boolean;
+  fps?: number;
   /** Internal recursion guard for Embedly unwrapping. */
   _depth?: number;
 }
@@ -455,6 +466,8 @@ export function resolveVideoEmbedFromUrl(
       posterUrl: poster,
       aspectRatio,
       aspect,
+      ...(options.loop ? { loop: true } : {}),
+      ...(sanitizeFps(options.fps) ? { fps: sanitizeFps(options.fps) } : {}),
     };
   }
 
@@ -471,6 +484,12 @@ export function buildVideoMetaTitle(embed: ParsedVideoEmbed): string {
   }
   if (embed.aspectRatio) {
     tokens.push(`ratio=${embed.aspectRatio}`);
+  }
+  if (embed.loop) {
+    tokens.push("loop=1");
+  }
+  if (embed.fps) {
+    tokens.push(`fps=${embed.fps}`);
   }
   if (embed.posterUrl) {
     tokens.push(`poster=${encodeURIComponent(embed.posterUrl)}`);
@@ -511,6 +530,8 @@ export function parseVideoMarkdownLink(
   const tokens = (metaTitle ?? "").trim().split(/\s+/).slice(1);
   let forceNative = false;
   let portrait = false;
+  let loop = false;
+  let fps: number | undefined;
   let aspectRatio: string | undefined;
   let posterUrl: string | undefined;
 
@@ -523,6 +544,10 @@ export function parseVideoMarkdownLink(
       forceNative = true;
     } else if (key === "aspect" && val === "portrait") {
       portrait = true;
+    } else if (key === "loop" && (val === "1" || val === "true")) {
+      loop = true;
+    } else if (key === "fps") {
+      fps = sanitizeFps(val);
     } else if (key === "ratio") {
       aspectRatio = sanitizeAspectRatio(val);
     } else if (key === "poster") {
@@ -540,6 +565,8 @@ export function parseVideoMarkdownLink(
     aspectRatio,
     portrait,
     forceNative,
+    loop,
+    fps,
   });
 }
 
@@ -547,10 +574,12 @@ function normalizeComparableUrl(raw: string): string {
   return raw.trim().replace(/\/+$/, "").toLowerCase();
 }
 
+const STANDALONE_WATCH_LINK_RE =
+  /^(?:watch\s+on(?:\s+(?:youtube|vimeo))?|watch\s+(?:the\s+)?video|play\s+video|view\s+video)$/i;
+
 /**
- * Resolves a standalone bare video URL (where the link text is the URL itself)
- * into a video embed so pasted video links on their own line render cleanly
- * without turning inline prose links into embeds.
+ * Resolves a standalone bare video URL (or explicit standalone "Watch On" embed
+ * fallback link, e.g. TechRadar) into a video embed without converting inline prose links.
  */
 export function parseBareVideoLink(
   url: string,
@@ -558,10 +587,11 @@ export function parseBareVideoLink(
 ): ParsedVideoEmbed | null {
   if (!url) return null;
   const trimmedText = (linkText ?? "").trim();
-  if (
-    trimmedText &&
-    normalizeComparableUrl(trimmedText) !== normalizeComparableUrl(url)
-  ) {
+  const isBare =
+    !trimmedText ||
+    normalizeComparableUrl(trimmedText) === normalizeComparableUrl(url);
+  const isWatchPlaceholder = STANDALONE_WATCH_LINK_RE.test(trimmedText);
+  if (!isBare && !isWatchPlaceholder) {
     return null;
   }
   return resolveVideoEmbedFromUrl(url);

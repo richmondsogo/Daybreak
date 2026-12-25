@@ -12,6 +12,7 @@ import {
   extractArticleContent,
   htmlFragmentToMarkdown,
 } from "../ingest/extractArticleContent";
+import { resolveExternalVideoWidgets } from "../ingest/resolveExternalVideos";
 import { DEFAULT_SOURCES } from "../ingest/sources/registry";
 import { parseFeed } from "../ingest/sources/parseFeed";
 import { cleanArticleMarkdown } from "../lib/cleanArticleMarkdown";
@@ -23,6 +24,27 @@ import {
 const WORDS_PER_MINUTE = 225;
 const MIN_BACKFILL_WORDS = 30;
 const MIN_WORD_RETENTION_RATIO = 0.8;
+const LESSWRONG_SSR_MAX_BYTES = 750_000;
+const KOTTKE_VIDEO_LINK_HINT_RE =
+  /https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch|shorts|live)|youtu\.be\/|vimeo\.com\/\d)/i;
+
+function isLessWrongArticleUrl(rawUrl: string): boolean {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return host === "lesswrong.com" || host === "www.lesswrong.com";
+  } catch {
+    return false;
+  }
+}
+
+function isKottkeArticleUrl(rawUrl: string): boolean {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return host === "kottke.org" || host === "www.kottke.org";
+  } catch {
+    return false;
+  }
+}
 
 export interface VideoBackfillOptions {
   apply: boolean;
@@ -51,12 +73,12 @@ export function parseVideoBackfillArgs(argv: string[]): VideoBackfillOptions {
     } else if (arg.startsWith("--ids=")) {
       ids = arg
         .slice("--ids=".length)
-        .split(",")
+        .split(/[,\s]+/)
         .map((s) => parseInt(s.trim(), 10))
         .filter((n) => Number.isFinite(n) && n > 0);
     } else if (arg === "--ids" && argv[i + 1]) {
       ids = argv[++i]
-        .split(",")
+        .split(/[,\s]+/)
         .map((s) => parseInt(s.trim(), 10))
         .filter((n) => Number.isFinite(n) && n > 0);
     }
@@ -68,6 +90,7 @@ export function parseVideoBackfillArgs(argv: string[]): VideoBackfillOptions {
 export interface VideoBackfillDeps {
   db?: DbClient;
   httpFetch?: HttpFetchFn;
+  probeMp4Fps?: (url: string) => Promise<number | undefined>;
   includeInlineFeeds?: boolean;
 }
 
@@ -161,16 +184,33 @@ export async function runVideoBackfill(
         let newWordCount = 0;
 
         const inlineHtml = inlineLookup.get(row.url);
+        let usedInlineWithVideos = false;
         if (inlineHtml) {
-          const inline = htmlFragmentToMarkdown(inlineHtml, row.url);
-          cleanedMarkdown = cleanArticleMarkdown(inline.contentMarkdown, row.title);
+          const inline = htmlFragmentToMarkdown(inlineHtml, row.url, {
+            preserveUnresolvedVideoWidgets: true,
+          });
+          const resolvedInline = inline.unresolvedVideoWidgets?.length
+            ? await resolveExternalVideoWidgets(
+                inline.contentMarkdown,
+                inline.unresolvedVideoWidgets,
+                { httpFetch: fetchFn, probeMp4Fps: deps.probeMp4Fps }
+              )
+            : inline.contentMarkdown;
+          cleanedMarkdown = cleanArticleMarkdown(resolvedInline, row.title);
           newWordCount = inline.wordCount;
-        } else if (row.publicationName === "Kottke.org") {
-          // Kottke short link-blog web pages embed comments/chrome that shouldn't override RSS bodies.
-          summary.skippedNoNewVideos++;
-          continue;
-        } else {
-          const fetched = await fetchFn(row.url);
+          usedInlineWithVideos =
+            countVideoEmbedsInMarkdown(cleanedMarkdown) > 0 ||
+            !(
+              isKottkeArticleUrl(row.url) &&
+              KOTTKE_VIDEO_LINK_HINT_RE.test(inlineHtml)
+            );
+        }
+
+        if (!usedInlineWithVideos) {
+          const fetchOpts = isLessWrongArticleUrl(row.url)
+            ? { timeoutMs: 30000, maxBytes: LESSWRONG_SSR_MAX_BYTES }
+            : { timeoutMs: 25000 };
+          const fetched = await fetchFn(row.url, fetchOpts);
           if (fetched.httpStatus < 200 || fetched.httpStatus >= 300) {
             summary.failed++;
             continue;
@@ -191,10 +231,18 @@ export async function runVideoBackfill(
           }
           const extracted = extractArticleContent(
             fetched.html,
-            fetched.finalUrl || row.url
+            fetched.finalUrl || row.url,
+            { preserveUnresolvedVideoWidgets: true }
           );
+          const resolvedMarkdown = extracted.unresolvedVideoWidgets?.length
+            ? await resolveExternalVideoWidgets(
+                extracted.contentMarkdown,
+                extracted.unresolvedVideoWidgets,
+                { httpFetch: fetchFn, probeMp4Fps: deps.probeMp4Fps }
+              )
+            : extracted.contentMarkdown;
           cleanedMarkdown = cleanArticleMarkdown(
-            extracted.contentMarkdown,
+            resolvedMarkdown,
             extracted.title || row.title
           );
           newWordCount = extracted.wordCount;
