@@ -28,9 +28,13 @@ import {
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { remarkSubSup } from "@/lib/remarkSubSup";
+import { remarkInlineMath } from "@/lib/remarkInlineMath";
+import { remarkFootnoteAnchors } from "@/lib/remarkFootnoteAnchors";
 import { remarkVideoEmbeds } from "@/lib/remarkVideoEmbeds";
 import { ArticleImage } from "@/components/article-image";
+import { ArticleTable } from "@/components/article-table";
 import { ArticleVideo, type ArticleVideoProps } from "@/components/article-video";
+import { computeTableColumnLayout } from "@/lib/tableLayout";
 import { cleanArticleMarkdown } from "@/lib/cleanArticleMarkdown";
 import { extractArticleImageUrls } from "@/lib/extractLeadImage";
 import { getDisplaySubtitle } from "@/lib/getDisplaySubtitle";
@@ -61,7 +65,13 @@ const getArticleForRequest = cache(async (id: number) => {
 
 const MARKDOWN_REMARK_PLUGINS: NonNullable<
   React.ComponentProps<typeof ReactMarkdown>["remarkPlugins"]
-> = [[remarkGfm, { singleTilde: false }], remarkSubSup, remarkVideoEmbeds];
+> = [
+  [remarkGfm, { singleTilde: false }],
+  remarkSubSup,
+  remarkInlineMath,
+  remarkFootnoteAnchors,
+  remarkVideoEmbeds,
+];
 
 const ARTICLE_COLOPHON = `${"┼──".repeat(48)}┼`;
 
@@ -92,11 +102,8 @@ const MARKDOWN_COMPONENTS: DaybreakMarkdownComponents = {
   img: ({ node, src, ...props }) => (
     <ArticleImage src={typeof src === "string" ? src : undefined} {...props} />
   ),
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   table: ({ node, ...props }) => (
-    <div className="article-table-wrap">
-      <table {...props} />
-    </div>
+    <ArticleTable layout={computeTableColumnLayout(node)} {...props} />
   ),
   "daybreak-video": (props) => <ArticleVideo {...props} />,
 };

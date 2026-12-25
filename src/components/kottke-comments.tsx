@@ -2,13 +2,16 @@ import type * as React from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { remarkSubSup } from "@/lib/remarkSubSup";
+import { remarkInlineMath } from "@/lib/remarkInlineMath";
 import { ArticleImage } from "@/components/article-image";
+import { ArticleTable } from "@/components/article-table";
+import { computeTableColumnLayout } from "@/lib/tableLayout";
 import { Meta, SectionLabel, UiLabel } from "@/components/ui/typography";
 import { fetchKottkeComments, type KottkeComment } from "@/ingest/kottkeComments";
 
 const COMMENT_REMARK_PLUGINS: NonNullable<
   React.ComponentProps<typeof ReactMarkdown>["remarkPlugins"]
-> = [[remarkGfm, { singleTilde: false }], remarkSubSup];
+> = [[remarkGfm, { singleTilde: false }], remarkSubSup, remarkInlineMath];
 
 const COMMENT_MARKDOWN_COMPONENTS: Components = {
   a: ({ href, children, ...props }) => (
@@ -20,11 +23,8 @@ const COMMENT_MARKDOWN_COMPONENTS: Components = {
   img: ({ node, src, ...props }) => (
     <ArticleImage src={typeof src === "string" ? src : undefined} {...props} />
   ),
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   table: ({ node, ...props }) => (
-    <div className="article-table-wrap">
-      <table {...props} />
-    </div>
+    <ArticleTable layout={computeTableColumnLayout(node)} {...props} />
   ),
 };
 

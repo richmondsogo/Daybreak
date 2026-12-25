@@ -294,34 +294,63 @@ article sub {
   width: 100%;
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  margin: 2rem 0;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
 }
 
+.article-table-wrap::-webkit-scrollbar {
+  height: 6px;
+}
+
+.article-table-wrap::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.article-table-wrap::-webkit-scrollbar-thumb {
+  background-color: var(--border);
+  border-radius: 9999px;
+}
+
+.article-table-wrap::-webkit-scrollbar-thumb:hover {
+  background-color: var(--muted-foreground);
+}
+
+.article-table-scrollable {
+  padding-bottom: 0.5rem;
+}
+
 .article-table-wrap table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.9375rem;
-  line-height: 1.5;
+  font-size: 0.875rem;
+  line-height: 1.55;
   font-variant-numeric: tabular-nums;
   text-align: left;
+  /* Override ArticleBody's overflow-wrap: anywhere so table layout keeps words whole */
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.article-table-empty-head thead {
+  display: none;
 }
 
 .article-table-wrap thead th {
   font-weight: 600;
   color: var(--foreground);
   border-bottom: 1px solid var(--border);
-  padding: 0.625rem 0.75rem;
+  padding: 0.625rem 0.875rem;
   vertical-align: bottom;
-  white-space: nowrap;
+  line-height: 1.35;
+  white-space: normal;
+  text-wrap: balance;
 }
 
 .article-table-wrap tbody td {
   color: var(--foreground);
   border-bottom: 1px solid color-mix(in oklch, var(--border) 55%, transparent);
-  padding: 0.625rem 0.75rem;
+  padding: 0.75rem 0.875rem;
   vertical-align: top;
 }
 
@@ -347,6 +376,16 @@ article sub {
 .article-table-wrap th:last-child,
 .article-table-wrap td:last-child {
   padding-right: 0;
+}
+
+.article-table-scrollable th:last-child,
+.article-table-scrollable td:last-child {
+  padding-right: 1.5rem;
+}
+
+.article-table-wrap a {
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .article-table-wrap td code,

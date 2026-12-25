@@ -635,4 +635,34 @@ describe("extractArticleContent", () => {
     );
     expect(parseMp4FpsFromBuffer(moov)).toBe(16);
   });
+
+  it("preserves rowspan columns in HTML tables, decodes LaTeX MathJax aria-labels to clean sup/Unicode, and keeps LessWrong #postContent headings matching the post title", () => {
+    const html = `<!doctype html><html><head><title>Monkey bar mitosis — LessWrong</title></head><body>
+      <h1 class="PostsPageTitle-root">Monkey bar mitosis</h1>
+      <div id="postContent">
+        <h1>A bag of molecule soup</h1>
+        <p>Opening biology section explaining how cells organize chromosomes cleanly across mitosis.</p>
+        <h1>Monkey bar mitosis</h1>
+        <p>Section five intentionally shares the essay title and must never be stripped.</p>
+        <table>
+          <tr><th>Phase</th><th>Subphase</th><th>Details</th></tr>
+          <tr><td rowspan="2">interphase</td><td>gap 1</td><td>normal growth</td></tr>
+          <tr><td>gap 2</td><td>more <span class="math-tex"><style>mjx-container{line-height:0}</style><mjx-container aria-label="\\mathrm{Mg^{2+}}"></mjx-container></span> ions<sup><a href="#fn1">[1]</a></sup></td></tr>
+        </table>
+      </div>
+    </body></html>`;
+
+    const extracted = extractArticleContent(
+      html,
+      "https://www.lesswrong.com/posts/RTsH4TaGLTCissi9g/monkey-bar-mitosis"
+    );
+
+    expect(extracted.contentMarkdown).toContain("# A bag of molecule soup");
+    expect(extracted.contentMarkdown).toContain("# Monkey bar mitosis");
+    expect(extracted.contentMarkdown).toContain("| interphase | gap 1 | normal growth |");
+    expect(extracted.contentMarkdown).toContain("| interphase | gap 2 | more Mg<sup>2+</sup> ions<sup>");
+    expect(extracted.contentMarkdown).toContain("(#fn1)");
+    expect(extracted.contentMarkdown).not.toContain("\\mathrm");
+    expect(extracted.contentMarkdown).not.toContain("line-height:0");
+  });
 });
