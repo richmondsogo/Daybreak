@@ -150,7 +150,12 @@ describe("article-video", () => {
       });
       expect(playMock).toHaveBeenCalledTimes(1);
 
-      // Speed slider -> 0.5x and 1x reset button
+      // Reset button stays hidden at default 1x to avoid visual clutter
+      expect(
+        container.querySelector('button[aria-label="Reset playback speed to 1x"]')
+      ).toBeNull();
+
+      // Speed slider -> 0.5x reveals Reset button, clicking Reset returns to 1x
       const speedSlider = container.querySelector(
         'input[aria-label="Playback speed"]'
       ) as HTMLInputElement;
@@ -168,11 +173,15 @@ describe("article-video", () => {
       const resetBtn = container.querySelector(
         'button[aria-label="Reset playback speed to 1x"]'
       ) as HTMLButtonElement;
+      expect(resetBtn).not.toBeNull();
       await act(async () => {
         resetBtn.click();
       });
       expect(video.playbackRate).toBe(1);
       expect(container.textContent).toContain("1×");
+      expect(
+        container.querySelector('button[aria-label="Reset playback speed to 1x"]')
+      ).toBeNull();
 
       // Mute toggle
       const muteBtn = container.querySelector(
