@@ -17,8 +17,8 @@ import {
 
 const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
 const REDUCED_MOTION_MEDIA_QUERY = "(prefers-reduced-motion: reduce)";
-const UNDERLAY_PARALLAX_PERCENT = 24;
-const MAX_UNDERLAY_SCRIM_OPACITY = 0.28;
+const UNDERLAY_PARALLAX_PERCENT = 22;
+const MAX_UNDERLAY_SCRIM_OPACITY = 0.26;
 
 export interface UseSwipeBackOptions {
   targetRef: RefObject<HTMLElement | null>;
@@ -65,12 +65,27 @@ export function useSwipeBack({
   useEffect(() => {
     const el = targetRef.current;
     if (!enabled || !el) {
+      // Safe to clear parked styles once the article pane is actually hidden.
       if (el) {
         el.style.transform = "";
+        el.style.opacity = "";
+        el.style.visibility = "";
         el.style.willChange = "";
+      }
+      if (underlayRef?.current) {
+        underlayRef.current.style.transform = "";
+        underlayRef.current.style.willChange = "";
+      }
+      if (scrimRef?.current) {
+        scrimRef.current.style.opacity = "";
       }
       return;
     }
+
+    // Ensure freshly mounted/shown article pane is clean and visible.
+    el.style.visibility = "";
+    el.style.transform = "";
+    el.style.opacity = "";
 
     let touchId: number | null = null;
     let startX = 0;
@@ -78,18 +93,20 @@ export function useSwipeBack({
     let baseOffsetX = 0;
     let lockOffsetX = 0;
     let currentDragX = 0;
+    let cachedViewportWidth = 375;
     let lock: SwipeDirectionLock = "pending";
     let samples: SwipeSample[] = [];
     let isCommitting = false;
     let wasArmed = false;
     let activeSpring: SpringAnimationHandle | null = null;
 
-    const getViewportWidth = () =>
+    const measureViewportWidth = () =>
       Math.max(window.innerWidth || el.clientWidth || 375, 1);
 
     const clearStyles = () => {
       el.style.transform = "";
       el.style.opacity = "";
+      el.style.visibility = "";
       el.style.willChange = "";
       if (underlayRef?.current) {
         underlayRef.current.style.transform = "";
@@ -100,9 +117,24 @@ export function useSwipeBack({
       }
     };
 
+    const parkOffscreenForExit = () => {
+      // Keep the article pane parked offscreen & hidden until React finishes
+      // switching showArticlePane -> false so it never snaps back or flashes a skeleton.
+      el.style.transform = "translate3d(100%, 0, 0)";
+      el.style.visibility = "hidden";
+      el.style.willChange = "";
+      if (underlayRef?.current) {
+        underlayRef.current.style.transform = "";
+        underlayRef.current.style.willChange = "";
+      }
+      if (scrimRef?.current) {
+        scrimRef.current.style.opacity = "0";
+      }
+    };
+
     const paintFrame = (dragX: number) => {
       currentDragX = dragX;
-      const width = getViewportWidth();
+      const width = cachedViewportWidth;
       const progress = Math.max(0, Math.min(1, dragX / width));
       const reducedMotion = prefersReducedMotion();
 
@@ -159,7 +191,7 @@ export function useSwipeBack({
         from: currentDragX,
         to: 0,
         velocity,
-        config: { dampingRatio: 0.92, response: 0.27 },
+        config: { dampingRatio: 0.94, response: 0.28 },
         onUpdate: paintFrame,
         onComplete: () => {
           activeSpring = null;
@@ -196,14 +228,14 @@ export function useSwipeBack({
       }
 
       const touch = event.touches[0];
-      const width = getViewportWidth();
+      cachedViewportWidth = measureViewportWidth();
       touchId = touch.identifier;
       startX = touch.clientX;
       startY = touch.clientY;
       baseOffsetX = Math.max(0, currentDragX);
       lockOffsetX = 0;
       lock = baseOffsetX > 0 ? "horizontal" : "pending";
-      wasArmed = baseOffsetX >= width * SWIPE_COMMIT_DISTANCE_RATIO;
+      wasArmed = baseOffsetX >= cachedViewportWidth * SWIPE_COMMIT_DISTANCE_RATIO;
       samples = [{ x: touch.clientX, t: performance.now() }];
     };
 
@@ -256,9 +288,12 @@ export function useSwipeBack({
         samples.shift();
       }
 
-      const width = getViewportWidth();
-      const nextDragX = Math.max(0, Math.min(width, baseOffsetX + (dx - lockOffsetX)));
-      const armed = nextDragX >= width * SWIPE_COMMIT_DISTANCE_RATIO;
+      const nextDragX = Math.max(
+        0,
+        Math.min(cachedViewportWidth, baseOffsetX + (dx - lockOffsetX))
+      );
+      const armed =
+        nextDragX >= cachedViewportWidth * SWIPE_COMMIT_DISTANCE_RATIO;
       if (armed !== wasArmed) {
         hapticTick();
       }
@@ -282,7 +317,7 @@ export function useSwipeBack({
         return;
       }
 
-      const width = getViewportWidth();
+      const width = cachedViewportWidth;
       const shouldCommit = shouldCommitSwipeBack({
         dragX: finalDragX,
         velocityPxPerSec: velocity,
@@ -298,30 +333,45 @@ export function useSwipeBack({
 
       if (prefersReducedMotion()) {
         currentDragX = 0;
-        clearStyles();
+        parkOffscreenForExit();
         callbacksRef.current.onNavigateBack();
         return;
       }
 
       isCommitting = true;
+      let didCompleteExit = false;
+      const finishExit = () => {
+        if (didCompleteExit) return;
+        didCompleteExit = true;
+        activeSpring?.stop();
+        activeSpring = null;
+        isCommitting = false;
+        currentDragX = 0;
+        parkOffscreenForExit();
+        callbacksRef.current.onNavigateBack();
+      };
+
       activeSpring = animateSpring({
         from: finalDragX,
         to: width,
-        velocity: Math.max(velocity, 450),
+        velocity: Math.min(Math.max(velocity, 520), 2800),
         config: {
           dampingRatio: 1.0,
           response: 0.24,
           restDelta: 1.5,
           restSpeed: 20,
         },
-        onUpdate: paintFrame,
-        onComplete: () => {
-          activeSpring = null;
-          isCommitting = false;
-          currentDragX = 0;
-          clearStyles();
-          callbacksRef.current.onNavigateBack();
+        onUpdate: (value) => {
+          // As soon as the article sheet clears the right viewport edge, complete
+          // immediately rather than letting high-velocity momentum overshoot offscreen.
+          if (value >= width - 1) {
+            paintFrame(width);
+            finishExit();
+            return;
+          }
+          paintFrame(value);
         },
+        onComplete: finishExit,
       });
     };
 
@@ -343,7 +393,7 @@ export function useSwipeBack({
     return () => {
       cancelSpring();
       currentDragX = 0;
-      clearStyles();
+      // Do NOT un-park if we are exiting; the !enabled branch cleans styles once hidden.
       el.removeEventListener("touchstart", handleTouchStart);
       el.removeEventListener("touchmove", handleTouchMove);
       el.removeEventListener("touchend", handleTouchEnd);

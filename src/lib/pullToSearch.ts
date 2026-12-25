@@ -1,17 +1,18 @@
-export const PULL_SEARCH_LOCK_PX = 12;
-export const PULL_SEARCH_VERTICAL_RATIO = 1.4;
-export const PULL_SEARCH_THRESHOLD_PX = 56;
-export const PULL_SEARCH_MAX_PX = 96;
+export const PULL_SEARCH_LOCK_PX = 8;
+export const PULL_SEARCH_VERTICAL_RATIO = 1.15;
+export const PULL_SEARCH_THRESHOLD_PX = 66;
+export const PULL_SEARCH_MAX_PX = 160;
 export const PULL_SEARCH_REVEAL_START_PX = 10;
-export const PULL_SEARCH_PULL_GAIN = 0.62;
+export const PULL_SEARCH_PULL_GAIN = 0.78;
 export const PULL_SEARCH_MIN_FLICK_PX = 28;
-export const PULL_SEARCH_FLICK_VELOCITY_PX_S = 400;
+export const PULL_SEARCH_FLICK_VELOCITY_PX_S = 360;
 
 export type PullSearchLock = "pending" | "pull" | "ignored";
 
 /**
- * Locks downward pull-to-search only when vertical downward intent dominates,
- * yielding immediately to horizontal row swipes or upward list scrolling.
+ * Locks downward pull-to-search when vertical downward intent dominates
+ * (forgiving of one-handed thumb arcs), yielding to horizontal row swipes
+ * and upward list scrolling.
  */
 export function detectPullSearchLock(dx: number, dy: number): PullSearchLock {
   const distance = Math.hypot(dx, dy);
@@ -25,8 +26,9 @@ export function detectPullSearchLock(dx: number, dy: number): PullSearchLock {
 }
 
 /**
- * Tracks smoothly at 0.62x up to the 56px arming threshold (~90px thumb pull,
- * matching iOS Spotlight), then applies progressive Apple rubber-banding toward 96px.
+ * Smooth 0.78x follow up to the 66px arming threshold (~85px thumb drag),
+ * then generous Apple rubber-banding all the way to 160px so pulling down
+ * has ample physical allowance and never feels cramped.
  */
 export function applyPullRubberBand(rawDy: number): number {
   if (!Number.isFinite(rawDy) || rawDy <= 0) {
@@ -38,7 +40,7 @@ export function applyPullRubberBand(rawDy: number): number {
   }
   const overshoot = linear - PULL_SEARCH_THRESHOLD_PX;
   const span = PULL_SEARCH_MAX_PX - PULL_SEARCH_THRESHOLD_PX;
-  const constant = 0.55;
+  const constant = 0.6;
   const damped = (overshoot * span * constant) / (span + constant * overshoot);
   return PULL_SEARCH_THRESHOLD_PX + damped;
 }
