@@ -48,10 +48,10 @@ export interface UsePullToSearchOptions {
   containerRef: RefObject<HTMLElement | null>;
   listRef: RefObject<HTMLElement | null>;
   indicatorRef: RefObject<HTMLElement | null>;
-  progressLineRef?: RefObject<HTMLElement | null>;
   enabled: boolean;
   onArmedChange?: (armed: boolean) => void;
   onThresholdCross?: () => void;
+  onCommit?: () => void;
   onOpenSearch: () => void;
 }
 
@@ -64,16 +64,26 @@ export function usePullToSearch({
   containerRef,
   listRef,
   indicatorRef,
-  progressLineRef,
   enabled,
   onArmedChange,
   onThresholdCross,
+  onCommit,
   onOpenSearch,
 }: UsePullToSearchOptions): void {
-  const callbacksRef = useRef({ onOpenSearch, onThresholdCross, onArmedChange });
+  const callbacksRef = useRef({
+    onOpenSearch,
+    onThresholdCross,
+    onArmedChange,
+    onCommit,
+  });
   useEffect(() => {
-    callbacksRef.current = { onOpenSearch, onThresholdCross, onArmedChange };
-  }, [onOpenSearch, onThresholdCross, onArmedChange]);
+    callbacksRef.current = {
+      onOpenSearch,
+      onThresholdCross,
+      onArmedChange,
+      onCommit,
+    };
+  }, [onOpenSearch, onThresholdCross, onArmedChange, onCommit]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -116,12 +126,6 @@ export function usePullToSearch({
         if (indicator.dataset.armed !== (armed ? "true" : "false")) {
           indicator.dataset.armed = armed ? "true" : "false";
         }
-      }
-      const line = progressLineRef?.current;
-      if (line) {
-        const scaleX = armed ? 1 : progress * 0.85;
-        line.style.transform = `scaleX(${scaleX.toFixed(3)})`;
-        line.style.opacity = (armed ? 1 : progress * 0.65).toFixed(3);
       }
     };
 
@@ -277,7 +281,11 @@ export function usePullToSearch({
       });
 
       if (shouldOpen) {
-        hapticConfirm();
+        if (callbacksRef.current.onCommit) {
+          callbacksRef.current.onCommit();
+        } else {
+          hapticConfirm();
+        }
         springBack(velocityY * 0.2);
         callbacksRef.current.onOpenSearch();
         return;
@@ -310,5 +318,5 @@ export function usePullToSearch({
       container.removeEventListener("touchend", handleTouchEnd);
       container.removeEventListener("touchcancel", handleTouchCancel);
     };
-  }, [containerRef, enabled, indicatorRef, listRef, progressLineRef]);
+  }, [containerRef, enabled, indicatorRef, listRef]);
 }

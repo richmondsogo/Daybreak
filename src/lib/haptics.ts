@@ -79,6 +79,9 @@ export function attachHapticDrag(
         hapticTick();
       },
       setArmed: () => {},
+      complete: () => {
+        hapticConfirm();
+      },
       destroy: () => {},
     };
   }

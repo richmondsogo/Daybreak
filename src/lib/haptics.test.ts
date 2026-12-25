@@ -188,6 +188,9 @@ describe("haptics (Android vibrate + iOS 27 trusted tap/drag overlays)", () => {
       input!.dispatchEvent(unarmedEnd);
       expect(unarmedEnd.defaultPrevented).toBe(true);
 
+      // Complete marks handle ready for completion feedback cleanly.
+      expect(() => drag.complete()).not.toThrow();
+
       drag.destroy();
       expect(handleEl.querySelector("[data-haptic-drag]")).toBeNull();
     } finally {
