@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Search } from "lucide-react";
@@ -12,6 +12,7 @@ import {
 } from "@/components/article-context-menu";
 import { SidebarSwipeRow } from "@/components/sidebar-swipe-row";
 import { hasActiveTextSelection } from "@/lib/swipeBack";
+import { closeAnyOpenSwipeRow } from "@/lib/swipeRowRegistry";
 import { cn } from "@/lib/utils";
 import { articlePath } from "@/lib/routes";
 import { APP_NAME } from "@/lib/brand";
@@ -34,7 +35,7 @@ function getNavigatorConnection(): NetworkInformationLike | undefined {
   ).connection;
 }
 
-export function Sidebar({
+function SidebarInner({
   articles,
   asideRef,
   pendingArticleId = null,
@@ -68,7 +69,6 @@ export function Sidebar({
     removeSavedArticleOffline,
   } = useOffline();
 
-  const [openRowId, setOpenRowId] = useState<number | null>(null);
   const [contextTarget, setContextTarget] =
     useState<ArticleContextMenuTarget | null>(null);
   const prefetchedRef = useRef<Set<string>>(new Set());
@@ -126,20 +126,9 @@ export function Sidebar({
     [toggleSavedLocally, saveArticleOffline, removeSavedArticleOffline]
   );
 
-  const handleRowSwipeStart = useCallback((id: number) => {
-    setOpenRowId((current) => (current !== null && current !== id ? null : current));
-  }, []);
-
-  const handleRowHeldOpenChange = useCallback((id: number, open: boolean) => {
-    setOpenRowId((current) => {
-      if (open) return id;
-      return current === id ? null : current;
-    });
-  }, []);
-
-  const handleCloseOpenRows = useCallback(() => {
-    setOpenRowId(null);
-    setContextTarget(null);
+  const handleListScroll = useCallback(() => {
+    closeAnyOpenSwipeRow();
+    setContextTarget((prev) => (prev !== null ? null : prev));
   }, []);
 
   const handleCloseContextMenu = useCallback(() => {
@@ -148,12 +137,10 @@ export function Sidebar({
 
   const handleListContextMenu = useCallback(
     (event: React.MouseEvent<HTMLUListElement>) => {
-      // Shift+Right-Click or active text selection always preserves the native browser context menu.
       if (event.shiftKey || hasActiveTextSelection()) {
         return;
       }
 
-      // Skip custom context menu on touch-only mobile devices so native touch/swipe stays clean.
       if (
         typeof window !== "undefined" &&
         typeof window.matchMedia === "function" &&
@@ -177,7 +164,7 @@ export function Sidebar({
       if (!article) return;
 
       event.preventDefault();
-      setOpenRowId(null);
+      closeAnyOpenSwipeRow();
       setContextTarget({
         article,
         x: event.clientX,
@@ -188,7 +175,7 @@ export function Sidebar({
   );
 
   const handlePullOpenSearch = useCallback(() => {
-    setOpenRowId(null);
+    closeAnyOpenSwipeRow();
     onOpenQuickJump?.();
   }, [onOpenQuickJump]);
 
@@ -197,21 +184,19 @@ export function Sidebar({
     listRef,
     indicatorRef: pullIndicatorRef,
     enabled: Boolean(pullToSearchEnabled && onOpenQuickJump),
-    onPullStart: handleCloseOpenRows,
     onOpenSearch: handlePullOpenSearch,
   });
 
-  // Close any held-open row if the mobile window scrolls vertically.
+  // Close any held-open row smoothly when the mobile window scrolls vertically.
   useEffect(() => {
-    if (openRowId === null) return;
     const handleWindowScroll = () => {
-      setOpenRowId(null);
+      closeAnyOpenSwipeRow();
     };
     window.addEventListener("scroll", handleWindowScroll, { passive: true });
     return () => {
       window.removeEventListener("scroll", handleWindowScroll);
     };
-  }, [openRowId]);
+  }, []);
 
   // Warm the top visible articles once the browser is idle, staggered and scaled
   // to connection quality so slow links aren't clogged by background downloads.
@@ -316,11 +301,7 @@ export function Sidebar({
         <ul
           ref={listRef}
           onContextMenu={handleListContextMenu}
-          onScroll={
-            openRowId !== null || contextTarget !== null
-              ? handleCloseOpenRows
-              : undefined
-          }
+          onScroll={handleListScroll}
           className="flex-1 md:min-h-0 md:overflow-y-auto overflow-x-clip md:overflow-x-hidden md:overscroll-y-contain flex flex-col gap-1 p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] list-none m-0
             [scrollbar-width:thin] [scrollbar-color:transparent_transparent]
             hover:[scrollbar-color:var(--border)_transparent]
@@ -352,11 +333,8 @@ export function Sidebar({
                 isSelected={isSelected}
                 isRead={isRead}
                 isSaved={isSaved}
-                isHeldOpen={openRowId === article.id}
                 isContextOpen={contextTarget?.article.id === article.id}
                 isOfflineUnavailable={isOfflineUnavailable}
-                onSwipeStart={handleRowSwipeStart}
-                onHeldOpenChange={handleRowHeldOpenChange}
                 onPrefetchIntent={prefetchOnIntent}
                 onSelectArticle={onSelectArticle}
                 onOfflineUnavailableSelect={onOfflineUnavailableSelect}
@@ -383,3 +361,5 @@ export function Sidebar({
     </aside>
   );
 }
+
+export const Sidebar = memo(SidebarInner);
