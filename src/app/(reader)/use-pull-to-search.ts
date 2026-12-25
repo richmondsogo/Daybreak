@@ -48,7 +48,9 @@ export interface UsePullToSearchOptions {
   containerRef: RefObject<HTMLElement | null>;
   listRef: RefObject<HTMLElement | null>;
   indicatorRef: RefObject<HTMLElement | null>;
+  progressLineRef?: RefObject<HTMLElement | null>;
   enabled: boolean;
+  onArmedChange?: (armed: boolean) => void;
   onThresholdCross?: () => void;
   onOpenSearch: () => void;
 }
@@ -62,14 +64,16 @@ export function usePullToSearch({
   containerRef,
   listRef,
   indicatorRef,
+  progressLineRef,
   enabled,
+  onArmedChange,
   onThresholdCross,
   onOpenSearch,
 }: UsePullToSearchOptions): void {
-  const callbacksRef = useRef({ onOpenSearch, onThresholdCross });
+  const callbacksRef = useRef({ onOpenSearch, onThresholdCross, onArmedChange });
   useEffect(() => {
-    callbacksRef.current = { onOpenSearch, onThresholdCross };
-  }, [onOpenSearch, onThresholdCross]);
+    callbacksRef.current = { onOpenSearch, onThresholdCross, onArmedChange };
+  }, [onOpenSearch, onThresholdCross, onArmedChange]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -105,13 +109,19 @@ export function usePullToSearch({
       if (indicator) {
         indicator.style.opacity = progress.toFixed(3);
         const shiftY = Math.min(36, pullY * 0.42 - 14);
-        const scale = armed ? 1.04 : 0.9 + progress * 0.1;
+        const scale = armed ? 1.06 : 0.9 + progress * 0.1;
         indicator.style.transform = reducedMotion
           ? ""
           : `translate3d(0, ${shiftY.toFixed(2)}px, 0) scale(${scale.toFixed(3)})`;
         if (indicator.dataset.armed !== (armed ? "true" : "false")) {
           indicator.dataset.armed = armed ? "true" : "false";
         }
+      }
+      const line = progressLineRef?.current;
+      if (line) {
+        const scaleX = armed ? 1 : progress * 0.85;
+        line.style.transform = `scaleX(${scaleX.toFixed(3)})`;
+        line.style.opacity = (armed ? 1 : progress * 0.65).toFixed(3);
       }
     };
 
@@ -233,6 +243,7 @@ export function usePullToSearch({
       const pullY = applyPullRubberBand(dy - lockOffsetY);
       const armed = isPullSearchArmed(pullY);
       if (armed !== wasArmed) {
+        callbacksRef.current.onArmedChange?.(armed);
         if (callbacksRef.current.onThresholdCross) {
           callbacksRef.current.onThresholdCross();
         } else {
@@ -254,6 +265,7 @@ export function usePullToSearch({
       const finalPullY = currentPullY;
       const velocityY = computeSwipeVelocity(samples, performance.now());
       resetGesture();
+      callbacksRef.current.onArmedChange?.(false);
 
       if (!wasPulling) {
         return;
@@ -279,6 +291,7 @@ export function usePullToSearch({
         springBack();
       }
       resetGesture();
+      callbacksRef.current.onArmedChange?.(false);
     };
 
     container.addEventListener("touchstart", handleTouchStart, { passive: true });
@@ -297,5 +310,5 @@ export function usePullToSearch({
       container.removeEventListener("touchend", handleTouchEnd);
       container.removeEventListener("touchcancel", handleTouchCancel);
     };
-  }, [containerRef, enabled, indicatorRef, listRef]);
+  }, [containerRef, enabled, indicatorRef, listRef, progressLineRef]);
 }

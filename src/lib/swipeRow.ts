@@ -11,6 +11,7 @@ export const SWIPE_ROW_HOLD_THRESHOLD_PX = 36;
 export const SWIPE_ROW_FULL_COMMIT_PX = 140;
 export const SWIPE_ROW_MIN_FULL_COMMIT_PX = 128;
 export const SWIPE_ROW_MAX_FULL_COMMIT_PX = 164;
+export const SWIPE_ROW_FULL_HYSTERESIS_PX = 14;
 
 export const SWIPE_ROW_REVEAL_START_PX = 6;
 export const SWIPE_ROW_FLICK_HOLD_VELOCITY_PX_S = 280;
@@ -99,6 +100,23 @@ export function isRowHoldArmed(dragX: number): boolean {
 
 export function isRowFullSwipeArmed(dragX: number, rowWidth = 360): boolean {
   return Math.abs(dragX) >= getFullSwipeThresholdPx(rowWidth);
+}
+
+/**
+ * Evaluates full-swipe arming with hysteresis so thumb tremor right on the
+ * boundary never flickers the inverted state back and forth.
+ */
+export function resolveRowFullSwipeArmed(
+  dragX: number,
+  wasFullArmed: boolean,
+  rowWidth = 360
+): boolean {
+  const fullThreshold = getFullSwipeThresholdPx(rowWidth);
+  const abs = Math.abs(dragX);
+  if (wasFullArmed) {
+    return abs >= Math.max(SWIPE_ROW_HOLD_OFFSET_PX, fullThreshold - SWIPE_ROW_FULL_HYSTERESIS_PX);
+  }
+  return abs >= fullThreshold;
 }
 
 /**

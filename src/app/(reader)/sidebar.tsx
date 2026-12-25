@@ -81,7 +81,8 @@ function SidebarInner({
   const internalAsideRef = useRef<HTMLElement | null>(null);
   const resolvedAsideRef = asideRef ?? internalAsideRef;
   const listRef = useRef<HTMLUListElement | null>(null);
-  const pullIndicatorRef = useRef<HTMLSpanElement | null>(null);
+  const pullIndicatorRef = useRef<HTMLDivElement | null>(null);
+  const pullLineRef = useRef<HTMLSpanElement | null>(null);
   const headerPullDragRef = useRef<HTMLDivElement | null>(null);
   const headerDragHandleRef = useRef<HapticDragHandle | null>(null);
 
@@ -186,6 +187,10 @@ function SidebarInner({
     onOpenQuickJump?.();
   }, [onOpenQuickJump]);
 
+  const handlePullArmedChange = useCallback((armed: boolean) => {
+    headerDragHandleRef.current?.setArmed(armed);
+  }, []);
+
   const handlePullThresholdCross = useCallback(() => {
     headerDragHandleRef.current?.trigger();
   }, []);
@@ -203,7 +208,9 @@ function SidebarInner({
     containerRef: resolvedAsideRef,
     listRef,
     indicatorRef: pullIndicatorRef,
+    progressLineRef: pullLineRef,
     enabled: Boolean(pullToSearchEnabled && onOpenQuickJump),
+    onArmedChange: handlePullArmedChange,
     onThresholdCross: handlePullThresholdCross,
     onOpenSearch: handlePullOpenSearch,
   });
@@ -292,37 +299,44 @@ function SidebarInner({
           href="/"
           onClick={onResetPending}
           onNavigate={onResetPending}
-          className="relative inline-block rounded-sm transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-80 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground"
+          className="relative z-10 inline-block rounded-sm transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-80 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground"
         >
           <Wordmark>{APP_NAME}</Wordmark>
         </Link>
         <div
           ref={headerPullDragRef}
           aria-hidden="true"
-          className="relative flex-1 self-stretch md:hidden"
+          className="absolute inset-y-0 left-[128px] right-0 md:hidden"
         />
         {!isOnline ? (
-          <Meta role="status" aria-live="polite" className="shrink-0">
+          <Meta role="status" aria-live="polite" className="relative z-10 shrink-0">
             Offline
           </Meta>
         ) : null}
       </div>
 
       <div className="relative flex flex-1 flex-col md:min-h-0">
-        {/* Quiet pull-down search cue (invisible at rest, revealed only when pulling down at top) */}
+        {/* Quiet pull-down search cue (invisible at rest, snaps crisp on arm) */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-16 items-center justify-center select-none"
         >
-          <span
+          <div
             ref={pullIndicatorRef}
             data-armed="false"
             style={{ opacity: 0 }}
-            className="inline-flex items-center gap-1.5 text-muted-foreground transition-colors duration-120 data-[armed=true]:text-foreground"
+            className="inline-flex flex-col items-center gap-1.5 text-muted-foreground transition-colors duration-150 data-[armed=true]:text-foreground"
           >
-            <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-            <Meta className="text-current">Search</Meta>
-          </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+              <Meta className="text-current">Search</Meta>
+            </span>
+            <span
+              ref={pullLineRef}
+              style={{ opacity: 0, transform: "scaleX(0)" }}
+              className="h-px w-8 origin-center bg-foreground"
+            />
+          </div>
         </div>
 
         <ul

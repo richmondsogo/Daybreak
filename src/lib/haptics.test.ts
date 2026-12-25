@@ -154,10 +154,9 @@ describe("haptics (Android vibrate + iOS 27 trusted tap/drag overlays)", () => {
     expect(button.style.position).toBe("");
   });
 
-  it("attaches an iOS drag switch overlay on dedicated drag handles when WebKit switch property is supported", () => {
+  it("attaches an iOS drag switch overlay and preserves switch on armed fast release", () => {
     mockIosUserAgent();
 
-    // Simulate WebKit 17.4+ HTMLInputElement.prototype.switch property
     Object.defineProperty(HTMLInputElement.prototype, "switch", {
       configurable: true,
       get() {
@@ -178,6 +177,16 @@ describe("haptics (Android vibrate + iOS 27 trusted tap/drag overlays)", () => {
       expect(input).not.toBeNull();
       expect(input?.style.width).toBe("400%");
       expect(input?.style.touchAction).toBe("none");
+
+      // Unarmed fast release suppresses switch toggle cleanly.
+      drag.setArmed(false);
+      const unarmedEnd = new Event("touchend", {
+        bubbles: true,
+        cancelable: true,
+      });
+      Object.defineProperty(unarmedEnd, "touches", { value: [] });
+      input!.dispatchEvent(unarmedEnd);
+      expect(unarmedEnd.defaultPrevented).toBe(true);
 
       drag.destroy();
       expect(handleEl.querySelector("[data-haptic-drag]")).toBeNull();

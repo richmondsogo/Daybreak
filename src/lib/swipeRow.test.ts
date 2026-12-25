@@ -6,7 +6,9 @@ import {
   getFullSwipeThresholdPx,
   isRowFullSwipeArmed,
   isRowHoldArmed,
+  resolveRowFullSwipeArmed,
   resolveRowSwipeRelease,
+  SWIPE_ROW_FULL_HYSTERESIS_PX,
   SWIPE_ROW_HOLD_OFFSET_PX,
 } from "./swipeRow";
 
@@ -50,6 +52,17 @@ describe("swipeRow two-stage gesture math", () => {
     expect(isRowFullSwipeArmed(fullThreshold - 1, 360)).toBe(false);
     expect(isRowFullSwipeArmed(fullThreshold, 360)).toBe(true);
     expect(isRowFullSwipeArmed(-fullThreshold, 360)).toBe(true);
+
+    // Hysteresis holds armed state across minor thumb tremor until pulled back
+    expect(resolveRowFullSwipeArmed(fullThreshold - 4, true, 360)).toBe(true);
+    expect(
+      resolveRowFullSwipeArmed(
+        fullThreshold - SWIPE_ROW_FULL_HYSTERESIS_PX - 1,
+        true,
+        360
+      )
+    ).toBe(false);
+    expect(resolveRowFullSwipeArmed(fullThreshold - 4, false, 360)).toBe(false);
   });
 
   it("holds open on partial swipe, commits on full swipe, and closes cleanly on pull-back or reversal", () => {
