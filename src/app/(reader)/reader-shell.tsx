@@ -353,17 +353,20 @@ function ReaderShellContent({
       return;
     }
     clearLastActiveArticleId();
-    if (pendingNav !== null) {
+    const hadPending = pendingNav !== null;
+    if (hadPending) {
       setPendingNav(null);
-      router.replace("/");
-      return;
     }
-    // Keep the already-revealed sidebar on screen immediately with zero blank flash
-    // while Next.js completes the route switch (or offline fallback) to "/".
+    // Always keep the already-revealed sidebar on screen immediately with zero
+    // skeleton or blank-screen flash while Next.js completes the route change to "/".
     if (pathname !== "/") {
       setExitingFromPath(pathname);
     }
-    router.push("/");
+    if (hadPending) {
+      router.replace("/");
+    } else {
+      router.push("/");
+    }
   }, [activeOfflineNotice, pathname, pendingNav, router]);
 
   useSwipeBack({

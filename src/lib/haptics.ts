@@ -1,15 +1,26 @@
 "use client";
 
-export type HapticStyle = "tick" | "confirm" | "impact";
+import { WebHaptics, type HapticInput } from "web-haptics";
 
-const HAPTIC_SWITCH_ID = "daybreak-haptic-switch";
-const HAPTIC_LABEL_ID = "daybreak-haptic-label";
+export type HapticStyle = "tick" | "hold" | "confirm" | "impact";
 
-const ANDROID_PATTERNS: Record<HapticStyle, number | number[]> = {
-  tick: 14,
-  confirm: 22,
-  impact: [16, 28, 22],
+/**
+ * Explicit full-intensity patterns. Android ERM/LRA motors need roughly 15ms+
+ * of continuous drive to be felt, so we avoid web-haptics' PWM-dimmed presets
+ * (e.g. "light" becomes a 6ms pulse that most phones swallow). On iOS each
+ * pulse maps to one native switch toggle, i.e. one Taptic Engine tick.
+ */
+const PATTERN_BY_STYLE: Record<HapticStyle, HapticInput> = {
+  tick: [{ duration: 16, intensity: 1 }],
+  hold: [{ duration: 20, intensity: 1 }],
+  confirm: [{ duration: 28, intensity: 1 }],
+  impact: [
+    { duration: 22, intensity: 1 },
+    { delay: 55, duration: 30, intensity: 1 },
+  ],
 };
+
+let sharedHaptics: WebHaptics | null = null;
 
 function isTouchCapableEnvironment(): boolean {
   if (typeof window === "undefined") return false;
@@ -31,70 +42,35 @@ function isTouchCapableEnvironment(): boolean {
   return "ontouchstart" in window;
 }
 
-function getOrCreateIosHapticLabel(): HTMLLabelElement | null {
-  if (typeof document === "undefined" || !document.body) {
+function getHapticsInstance(): WebHaptics | null {
+  if (typeof window === "undefined" || typeof document === "undefined") {
     return null;
   }
-
-  const existing = document.getElementById(HAPTIC_LABEL_ID);
-  if (existing instanceof HTMLLabelElement) {
-    return existing;
+  if (!sharedHaptics) {
+    sharedHaptics = new WebHaptics();
   }
-
-  const input = document.createElement("input");
-  input.type = "checkbox";
-  input.id = HAPTIC_SWITCH_ID;
-  input.setAttribute("switch", "");
-  input.tabIndex = -1;
-  input.setAttribute("aria-hidden", "true");
-  input.style.cssText =
-    "position:fixed;top:-9999px;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;margin:0;padding:0;";
-
-  const label = document.createElement("label");
-  label.id = HAPTIC_LABEL_ID;
-  label.htmlFor = HAPTIC_SWITCH_ID;
-  label.setAttribute("aria-hidden", "true");
-  label.style.cssText =
-    "position:fixed;top:-9999px;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;";
-
-  document.body.appendChild(input);
-  document.body.appendChild(label);
-  return label;
+  return sharedHaptics;
 }
 
 /**
- * Triggers native tactile feedback across mobile browsers and installed PWAs:
- * - Android Chrome/Firefox: uses `navigator.vibrate()` with tuned LRA/ERM durations.
- * - iOS 17.4+ / iOS 18+ Safari & PWAs (where `navigator.vibrate` does not exist):
- *   programmatically clicks a hidden `<label>` wired to `<input type="checkbox" switch>`
- *   synchronously inside the user gesture to invoke the native Taptic Engine.
+ * Cross-platform mobile haptics via `web-haptics`:
+ * - Android: `navigator.vibrate()` (works once the page has had any tap).
+ * - iOS 17.4+ Safari & PWAs: native `<label><input type="checkbox" switch>`
+ *   toggled synchronously inside the gesture so WebKit fires the Taptic Engine.
+ * No-ops on non-touch desktops and during SSR.
  */
 export function triggerHaptic(style: HapticStyle = "tick"): boolean {
-  if (typeof window === "undefined" || !isTouchCapableEnvironment()) {
+  if (!isTouchCapableEnvironment()) {
     return false;
   }
 
-  if (
-    typeof navigator !== "undefined" &&
-    typeof navigator.vibrate === "function"
-  ) {
-    try {
-      const fired = navigator.vibrate(ANDROID_PATTERNS[style]);
-      if (fired !== false) {
-        return true;
-      }
-    } catch {
-      // Fall through to iOS switch fallback if vibrate is blocked.
-    }
-  }
-
-  const label = getOrCreateIosHapticLabel();
-  if (!label) {
+  const instance = getHapticsInstance();
+  if (!instance) {
     return false;
   }
 
   try {
-    label.click();
+    void instance.trigger(PATTERN_BY_STYLE[style], { intensity: 1 });
     return true;
   } catch {
     return false;
@@ -103,6 +79,10 @@ export function triggerHaptic(style: HapticStyle = "tick"): boolean {
 
 export function hapticTick(): boolean {
   return triggerHaptic("tick");
+}
+
+export function hapticHold(): boolean {
+  return triggerHaptic("hold");
 }
 
 export function hapticConfirm(): boolean {
@@ -114,7 +94,8 @@ export function hapticImpact(): boolean {
 }
 
 export function resetHapticsDomForTests(): void {
-  if (typeof document === "undefined") return;
-  document.getElementById(HAPTIC_SWITCH_ID)?.remove();
-  document.getElementById(HAPTIC_LABEL_ID)?.remove();
+  if (sharedHaptics) {
+    sharedHaptics.destroy();
+    sharedHaptics = null;
+  }
 }

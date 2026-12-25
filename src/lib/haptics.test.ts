@@ -2,25 +2,33 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   hapticConfirm,
+  hapticHold,
   hapticImpact,
   hapticTick,
   resetHapticsDomForTests,
 } from "./haptics";
 
-describe("haptics", () => {
-  const originalVibrate = navigator.vibrate;
+describe("haptics (web-haptics integration)", () => {
   const originalMaxTouchPoints = Object.getOwnPropertyDescriptor(
     navigator,
     "maxTouchPoints"
   );
+  const originalVibrate = Object.getOwnPropertyDescriptor(
+    navigator,
+    "vibrate"
+  );
 
   afterEach(() => {
     resetHapticsDomForTests();
-    Object.defineProperty(navigator, "vibrate", {
-      configurable: true,
-      writable: true,
-      value: originalVibrate,
-    });
+    if (originalVibrate) {
+      Object.defineProperty(navigator, "vibrate", originalVibrate);
+    } else {
+      Object.defineProperty(navigator, "vibrate", {
+        configurable: true,
+        writable: true,
+        value: undefined,
+      });
+    }
     if (originalMaxTouchPoints) {
       Object.defineProperty(navigator, "maxTouchPoints", originalMaxTouchPoints);
     } else {
@@ -32,29 +40,7 @@ describe("haptics", () => {
     vi.restoreAllMocks();
   });
 
-  it("uses navigator.vibrate with tuned patterns on touch-capable Android browsers", () => {
-    Object.defineProperty(navigator, "maxTouchPoints", {
-      configurable: true,
-      value: 5,
-    });
-    const vibrateMock = vi.fn(() => true);
-    Object.defineProperty(navigator, "vibrate", {
-      configurable: true,
-      writable: true,
-      value: vibrateMock,
-    });
-
-    expect(hapticTick()).toBe(true);
-    expect(vibrateMock).toHaveBeenLastCalledWith(14);
-
-    expect(hapticConfirm()).toBe(true);
-    expect(vibrateMock).toHaveBeenLastCalledWith(22);
-
-    expect(hapticImpact()).toBe(true);
-    expect(vibrateMock).toHaveBeenLastCalledWith([16, 28, 22]);
-  });
-
-  it("falls back to hidden iOS <input type='checkbox' switch> label toggle when vibrate is unavailable", () => {
+  it("initializes web-haptics native switch control with appearance:auto on touch devices without vibrate", () => {
     Object.defineProperty(navigator, "maxTouchPoints", {
       configurable: true,
       value: 5,
@@ -66,18 +52,15 @@ describe("haptics", () => {
     });
 
     expect(hapticTick()).toBe(true);
-
-    const input = document.getElementById(
-      "daybreak-haptic-switch"
-    ) as HTMLInputElement | null;
-    const label = document.getElementById("daybreak-haptic-label");
-    expect(input).not.toBeNull();
-    expect(input?.hasAttribute("switch")).toBe(true);
-    expect(input?.checked).toBe(true);
-    expect(label).not.toBeNull();
-
+    expect(hapticHold()).toBe(true);
     expect(hapticConfirm()).toBe(true);
-    expect(input?.checked).toBe(false);
+    expect(hapticImpact()).toBe(true);
+
+    const switchInput = document.querySelector<HTMLInputElement>(
+      'label input[type="checkbox"][switch]'
+    );
+    expect(switchInput).not.toBeNull();
+    expect(switchInput?.closest("label")).not.toBeNull();
   });
 
   it("no-ops on non-touch desktop environments without injecting DOM nodes", () => {
@@ -92,6 +75,8 @@ describe("haptics", () => {
     });
 
     expect(hapticTick()).toBe(false);
-    expect(document.getElementById("daybreak-haptic-switch")).toBeNull();
+    expect(
+      document.querySelector('label input[type="checkbox"][switch]')
+    ).toBeNull();
   });
 });

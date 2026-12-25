@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Search } from "lucide-react";
@@ -47,7 +47,7 @@ export function Sidebar({
   className,
 }: {
   articles: SidebarArticle[];
-  asideRef?: Ref<HTMLElement>;
+  asideRef?: RefObject<HTMLElement | null>;
   pendingArticleId?: number | null;
   offlineNoticeArticleId?: number | null;
   pullToSearchEnabled?: boolean;
@@ -73,7 +73,8 @@ export function Sidebar({
     useState<ArticleContextMenuTarget | null>(null);
   const prefetchedRef = useRef<Set<string>>(new Set());
   const prewarmedImagesRef = useRef<Set<string>>(new Set());
-  const feedBodyRef = useRef<HTMLDivElement | null>(null);
+  const internalAsideRef = useRef<HTMLElement | null>(null);
+  const resolvedAsideRef = asideRef ?? internalAsideRef;
   const listRef = useRef<HTMLUListElement | null>(null);
   const pullIndicatorRef = useRef<HTMLSpanElement | null>(null);
 
@@ -192,7 +193,7 @@ export function Sidebar({
   }, [onOpenQuickJump]);
 
   usePullToSearch({
-    containerRef: feedBodyRef,
+    containerRef: resolvedAsideRef,
     listRef,
     indicatorRef: pullIndicatorRef,
     enabled: Boolean(pullToSearchEnabled && onOpenQuickJump),
@@ -273,7 +274,7 @@ export function Sidebar({
 
   return (
     <aside
-      ref={asideRef}
+      ref={resolvedAsideRef}
       className={cn(
         "w-full md:w-[320px] lg:w-[360px] md:shrink-0 border-r bg-background flex flex-col min-h-dvh md:min-h-0 md:h-full",
         className
@@ -295,14 +296,11 @@ export function Sidebar({
         ) : null}
       </div>
 
-      <div
-        ref={feedBodyRef}
-        className="relative flex flex-1 flex-col md:min-h-0"
-      >
+      <div className="relative flex flex-1 flex-col md:min-h-0">
         {/* Quiet pull-down search cue (invisible at rest, revealed only when pulling down at top) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-12 items-center justify-center select-none"
+          className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-16 items-center justify-center select-none"
         >
           <span
             ref={pullIndicatorRef}

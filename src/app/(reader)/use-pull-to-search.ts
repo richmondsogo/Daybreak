@@ -30,9 +30,14 @@ function prefersReducedMotion(): boolean {
 }
 
 function isAtTopOfFeed(scrollEl: HTMLElement): boolean {
-  const elTop = scrollEl.scrollTop <= 2;
-  const winTop = typeof window === "undefined" ? true : window.scrollY <= 2;
+  const elTop = scrollEl.scrollTop <= 8;
+  const winTop = typeof window === "undefined" ? true : window.scrollY <= 8;
   return elTop && winTop;
+}
+
+function isInteractiveControlTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return target.closest("button, input, textarea, select") !== null;
 }
 
 export interface UsePullToSearchOptions {
@@ -45,9 +50,9 @@ export interface UsePullToSearchOptions {
 }
 
 /**
- * Mobile PWA top pull-down gesture (Spotlight-style): pulling down from the top
- * of the article list smoothly reveals a quiet Search cue, ticks haptically on
- * arming, and opens the Quick Jump dialog on release.
+ * Mobile PWA top pull-down gesture (Spotlight-style): pulling down from the
+ * sticky header or top of the article list smoothly reveals a quiet Search cue,
+ * ticks haptically on arming, and opens the Quick Jump dialog on release.
  */
 export function usePullToSearch({
   containerRef,
@@ -85,19 +90,21 @@ export function usePullToSearch({
       const progress = computePullSearchProgress(pullY);
       const armed = isPullSearchArmed(pullY);
 
-      if (pullY <= 0.1) {
+      if (pullY <= 0.2) {
         list.style.transform = "";
         list.style.willChange = "";
       } else if (!reducedMotion) {
-        list.style.transform = `translate3d(0, ${pullY}px, 0)`;
+        list.style.transform = `translate3d(0, ${pullY.toFixed(2)}px, 0)`;
       }
 
       const indicator = indicatorRef.current;
       if (indicator) {
-        indicator.style.opacity = String(progress);
+        indicator.style.opacity = progress.toFixed(3);
+        const shiftY = Math.min(36, pullY * 0.42 - 14);
+        const scale = armed ? 1.04 : 0.9 + progress * 0.1;
         indicator.style.transform = reducedMotion
           ? ""
-          : `translate3d(0, ${Math.min(0, pullY * 0.35 - 12)}px, 0) scale(${0.92 + progress * 0.08})`;
+          : `translate3d(0, ${shiftY.toFixed(2)}px, 0) scale(${scale.toFixed(3)})`;
         indicator.dataset.armed = armed ? "true" : "false";
       }
     };
@@ -115,7 +122,7 @@ export function usePullToSearch({
         from: currentPullY,
         to: 0,
         velocity: velocityY,
-        config: { dampingRatio: 0.9, response: 0.26 },
+        config: { dampingRatio: 0.92, response: 0.28 },
         onUpdate: paintPull,
         onComplete: () => {
           activeSpring = null;
@@ -143,7 +150,11 @@ export function usePullToSearch({
         return;
       }
 
-      if (hasActiveTextSelection() || !isAtTopOfFeed(list)) {
+      if (
+        hasActiveTextSelection() ||
+        isInteractiveControlTarget(event.target) ||
+        !isAtTopOfFeed(list)
+      ) {
         return;
       }
 
@@ -207,8 +218,7 @@ export function usePullToSearch({
         event.preventDefault();
       }
 
-      const now = performance.now();
-      samples.push({ x: touch.clientY, t: now });
+      samples.push({ x: touch.clientY, t: performance.now() });
       if (samples.length > 8) {
         samples.shift();
       }

@@ -132,20 +132,33 @@ describe("SidebarSwipeRow", () => {
       "left"
     );
 
-    // Tapping the revealed Read button commits and closes the row
-    const readButton = container.querySelector<HTMLButtonElement>(
-      'button[data-swipe-action="read"]'
-    )!;
-    await act(async () => {
-      readButton.click();
-    });
+    // Tapping the revealed Read button confirms with a brief beat before gliding shut
+    vi.useFakeTimers();
+    try {
+      const readButton = container.querySelector<HTMLButtonElement>(
+        'button[data-swipe-action="read"]'
+      )!;
+      await act(async () => {
+        readButton.click();
+      });
 
-    expect(onToggleRead).toHaveBeenCalledTimes(1);
-    expect(onToggleRead).toHaveBeenCalledWith(101);
-    expect(onToggleSaved).not.toHaveBeenCalled();
-    expect(
-      container.querySelector("li")?.getAttribute("data-open-side")
-    ).toBeNull();
+      expect(onToggleRead).toHaveBeenCalledTimes(1);
+      expect(onToggleRead).toHaveBeenCalledWith(101);
+      expect(onToggleSaved).not.toHaveBeenCalled();
+      expect(readButton.getAttribute("data-confirmed")).toBe("true");
+      expect(container.querySelector("li")?.getAttribute("data-open-side")).toBe(
+        "left"
+      );
+
+      await act(async () => {
+        vi.advanceTimersByTime(600);
+      });
+      expect(
+        container.querySelector("li")?.getAttribute("data-open-side")
+      ).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("commits immediately on a full left swipe and renders Saved metadata when saved", async () => {
