@@ -11,7 +11,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { Meta, MonoMeta } from "./ui/typography";
+import { Meta } from "./ui/typography";
 import { cn } from "../lib/utils";
 import {
   getVideoProviderLabel,
@@ -26,6 +26,8 @@ const MIN_SPEED = 0.1;
 const MAX_SPEED = 3;
 const LOG2_MIN_SPEED = Math.log2(MIN_SPEED);
 const LOG2_MAX_SPEED = Math.log2(MAX_SPEED);
+const NORMAL_SPEED_PCT =
+  ((0 - LOG2_MIN_SPEED) / (LOG2_MAX_SPEED - LOG2_MIN_SPEED)) * 100;
 const DEFAULT_STEP_FPS = 30;
 
 export interface ArticleVideoProps {
@@ -99,14 +101,14 @@ export function VideoFallback({
     <div
       role="group"
       aria-label={cleanTitle ? `Video unavailable: ${cleanTitle}` : "Video unavailable"}
-      className="flex flex-col items-center justify-center gap-2 rounded-md border border-border/60 bg-muted/20 px-4 py-10 text-center"
+      className="flex flex-col items-center justify-center gap-2 rounded-lg border border-border/50 bg-muted/20 px-4 py-10 text-center"
     >
       <span className="flex items-center gap-1.5 text-muted-foreground">
         <Film className="h-4 w-4 shrink-0" aria-hidden="true" />
         <Meta as="span">Video unavailable</Meta>
       </span>
       {cleanTitle ? (
-        <Meta as="span" className="max-w-[480px] text-muted-foreground/75 line-clamp-2">
+        <Meta as="span" className="max-w-md text-muted-foreground/75 line-clamp-2">
           {cleanTitle}
         </Meta>
       ) : null}
@@ -115,7 +117,7 @@ export function VideoFallback({
           href={canonicalUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="group !no-underline inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground rounded-sm"
+          className="group !no-underline inline-flex items-center gap-1 rounded-lg px-2 py-1 text-muted-foreground transition-colors duration-120 hover:bg-muted/40 hover:text-foreground hover:shadow-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Meta as="span" className="text-inherit">
             Open original video
@@ -123,6 +125,116 @@ export function VideoFallback({
           <ArrowUpRight className="h-3.5 w-3.5 icon-nudge-up-right" aria-hidden="true" />
         </a>
       ) : null}
+    </div>
+  );
+}
+
+interface DaybreakScrubberProps {
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  progressPct: number;
+  bufferedPct?: number;
+  detentPct?: number;
+  disabled?: boolean;
+  ariaLabel: string;
+  ariaValueText?: string;
+  onInput: (value: number) => void;
+  onChange: (value: number) => void;
+  onPointerDown?: () => void;
+  onPointerUp?: () => void;
+  className?: string;
+}
+
+/**
+ * Quiet monochrome hairline scrubber built strictly with Daybreak ink tokens.
+ * Uses a native `<input type="range">` overlay for full keyboard, touch, and
+ * assistive-technology fidelity while rendering a crisp cross-browser track.
+ */
+function DaybreakScrubber({
+  min,
+  max,
+  step,
+  value,
+  progressPct,
+  bufferedPct,
+  detentPct,
+  disabled = false,
+  ariaLabel,
+  ariaValueText,
+  onInput,
+  onChange,
+  onPointerDown,
+  onPointerUp,
+  className,
+}: DaybreakScrubberProps) {
+  const clampedProgress = Math.min(100, Math.max(0, progressPct));
+  const clampedBuffered =
+    bufferedPct !== undefined ? Math.min(100, Math.max(0, bufferedPct)) : undefined;
+
+  return (
+    <div
+      className={cn(
+        "group/scrub relative flex h-6 items-center select-none",
+        disabled && "opacity-40",
+        className
+      )}
+    >
+      {/* Native accessible range overlay covering the full 24px touch hit target */}
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        disabled={disabled}
+        aria-label={ariaLabel}
+        aria-valuetext={ariaValueText}
+        onPointerDown={onPointerDown}
+        onPointerUp={onPointerUp}
+        onInput={(event) => onInput(Number(event.currentTarget.value))}
+        onChange={(event) => onChange(Number(event.currentTarget.value))}
+        className="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
+      />
+
+      {/* Keyboard focus outline aligned cleanly to the hairline track */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-1/2 h-4 -translate-y-1/2 rounded-lg peer-focus-visible:ring-2 peer-focus-visible:ring-ring"
+      />
+
+      {/* Hairline track */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none relative block h-0.5 w-full overflow-visible rounded-full bg-border transition-[height] duration-120 group-hover/scrub:h-1 peer-focus-visible:h-1 motion-reduce:transition-none"
+      >
+        {clampedBuffered !== undefined && clampedBuffered > 0 ? (
+          <span
+            className="absolute inset-y-0 left-0 rounded-full bg-foreground/20"
+            style={{ width: `${clampedBuffered}%` }}
+          />
+        ) : null}
+
+        <span
+          className="absolute inset-y-0 left-0 rounded-full bg-foreground"
+          style={{ width: `${clampedProgress}%` }}
+        />
+
+        {detentPct !== undefined ? (
+          <span
+            className="absolute top-1/2 h-2 w-px -translate-x-1/2 -translate-y-1/2 bg-muted-foreground/60"
+            style={{ left: `${detentPct}%` }}
+          />
+        ) : null}
+      </span>
+
+      {/* Monochrome playhead flush within the video column bounds */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground ring-2 ring-background transition-transform duration-120 group-hover/scrub:scale-110 group-active/scrub:scale-125 motion-reduce:transition-none"
+        style={{ left: `clamp(5px, ${clampedProgress}%, calc(100% - 5px))` }}
+      />
     </div>
   );
 }
@@ -157,6 +269,7 @@ function DaybreakNativeVideoPlayer({
   const [isFullscreen, setIsFullscreen] = React.useState(false);
   const [duration, setDuration] = React.useState(0);
   const [currentTime, setCurrentTime] = React.useState(0);
+  const [bufferedPct, setBufferedPct] = React.useState(0);
   const [playbackRate, setPlaybackRate] = React.useState(1);
   const [steppedMode, setSteppedMode] = React.useState(Boolean(fps));
 
@@ -182,6 +295,10 @@ function DaybreakNativeVideoPlayer({
     if (!v) return;
     if (Number.isFinite(v.duration) && v.duration > 0) {
       setDuration(v.duration);
+      if (v.buffered && v.buffered.length > 0) {
+        const end = v.buffered.end(v.buffered.length - 1);
+        setBufferedPct(Math.min(100, Math.max(0, (end / v.duration) * 100)));
+      }
     }
     if (!isScrubbingRef.current) {
       setCurrentTime(v.currentTime || 0);
@@ -338,11 +455,11 @@ function DaybreakNativeVideoPlayer({
     return `${formatMediaTime(currentTime, steppedMode)} / ${formatMediaTime(duration)}`;
   }, [currentFrame, currentTime, duration, steppedMode, totalFrames]);
 
-  const controlButtonClass =
-    "inline-flex items-center justify-center gap-1 rounded-sm border border-border/60 bg-muted/40 px-2.5 py-1 text-foreground transition-[background-color,border-color,color,transform] duration-150 hover:bg-muted/80 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground cursor-pointer";
+  const quietActionClass =
+    "inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-muted-foreground transition-colors duration-120 hover:bg-muted/40 hover:text-foreground hover:shadow-elevated active:bg-muted/60 active:shadow-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer";
 
-  const iconButtonClass =
-    "inline-flex h-7 w-7 items-center justify-center rounded-sm text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-muted/60 hover:text-foreground active:scale-[0.95] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground cursor-pointer";
+  const iconActionClass =
+    "inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-120 hover:bg-muted/40 hover:text-foreground hover:shadow-elevated active:bg-muted/60 active:shadow-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer";
 
   return (
     <div
@@ -352,12 +469,12 @@ function DaybreakNativeVideoPlayer({
       role="region"
       aria-label={title ? `Video player: ${title}` : "Video player"}
       className={cn(
-        "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground/60 rounded-md",
+        "rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         isFullscreen && "flex flex-col justify-center bg-background p-4"
       )}
     >
       <div
-        className="group/stage relative w-full overflow-hidden rounded-md border border-border/50 bg-muted/20"
+        className="relative w-full overflow-hidden rounded-lg border border-border/50 bg-muted/20"
         style={aspectRatio && !isFullscreen ? { aspectRatio } : undefined}
       >
         <video
@@ -372,6 +489,7 @@ function DaybreakNativeVideoPlayer({
           onLoadedMetadata={syncFromVideo}
           onLoadedData={syncFromVideo}
           onDurationChange={syncFromVideo}
+          onProgress={syncFromVideo}
           onTimeUpdate={syncFromVideo}
           onSeeked={syncFromVideo}
           onPlay={syncFromVideo}
@@ -385,8 +503,8 @@ function DaybreakNativeVideoPlayer({
             aspectRatio && !isFullscreen
               ? "h-full object-contain"
               : isFullscreen
-                ? "max-h-[82dvh] object-contain"
-                : "h-auto max-h-[560px]"
+                ? "max-h-screen object-contain"
+                : "h-auto max-h-140"
           )}
         />
 
@@ -395,60 +513,56 @@ function DaybreakNativeVideoPlayer({
             type="button"
             onClick={togglePlay}
             aria-label="Play video"
-            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 inline-flex h-12 w-12 items-center justify-center rounded-full border border-border/70 bg-background/80 text-foreground backdrop-blur-sm transition-[background-color,transform,opacity] duration-150 hover:bg-background/95 hover:scale-105 active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground cursor-pointer"
+            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 inline-flex h-12 w-12 items-center justify-center rounded-full border border-border/50 bg-background/80 text-foreground shadow-elevated backdrop-blur-sm transition-[background-color,transform] duration-120 hover:bg-background/95 hover:scale-105 active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
           >
-            <Play className="h-5 w-5 translate-x-[1px] fill-current" aria-hidden="true" />
+            <Play className="h-5 w-5 fill-current pl-0.5" aria-hidden="true" />
           </button>
         ) : null}
       </div>
 
-      {/* Daybreak playback control deck (inspired by LessWrong's frame-step + speed player) */}
-      <div className="mt-2.5 space-y-2">
-        <input
-          type="range"
+      {/* Quiet Daybreak playback controls (IBM Plex Sans, monochrome ink, borderless hover lift) */}
+      <div className="mt-2">
+        <DaybreakScrubber
           min={0}
           max={duration > 0 ? duration : 1}
           step={fps ? 1 / fps : 0.01}
           value={duration > 0 ? Math.min(currentTime, duration) : 0}
+          progressPct={progressPct}
+          bufferedPct={bufferedPct}
           disabled={duration <= 0}
-          aria-label="Seek video"
-          style={
-            { "--range-progress": `${progressPct}%` } as React.CSSProperties
-          }
+          ariaLabel="Seek video"
+          ariaValueText={statusLabel}
           onPointerDown={() => {
             isScrubbingRef.current = true;
           }}
           onPointerUp={() => {
             isScrubbingRef.current = false;
           }}
-          onInput={(event) => {
+          onInput={(val) => {
             const v = videoRef.current;
             if (v && !v.paused) v.pause();
-            seekTo(Number(event.currentTarget.value));
+            seekTo(val);
           }}
-          onChange={(event) => {
-            seekTo(Number(event.currentTarget.value));
-          }}
-          className="daybreak-video-range block w-full disabled:opacity-40"
+          onChange={seekTo}
         />
 
-        {/* Transport + frame-step + readout + utility actions */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
+        {/* Primary transport, frame step, readout, and utility icons */}
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+          <div className="-ml-2 flex flex-wrap items-center gap-1">
             <button
               type="button"
               onClick={togglePlay}
               aria-label={isPlaying ? "Pause video" : "Play video"}
-              className={controlButtonClass}
+              className={cn(quietActionClass, "gap-1.5 text-foreground")}
             >
               {isPlaying ? (
-                <Pause className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <Pause className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               ) : (
-                <Play className="h-3 w-3 shrink-0 fill-current" aria-hidden="true" />
+                <Play className="h-3.5 w-3.5 shrink-0 fill-current" aria-hidden="true" />
               )}
-              <MonoMeta as="span" className="text-inherit">
-                {isPlaying ? "pause" : "play"}
-              </MonoMeta>
+              <Meta as="span" className="text-foreground">
+                {isPlaying ? "Pause" : "Play"}
+              </Meta>
             </button>
 
             <button
@@ -456,11 +570,11 @@ function DaybreakNativeVideoPlayer({
               onClick={() => stepFrame(-1)}
               aria-label="Step one frame back"
               title="One frame back (,)"
-              className={controlButtonClass}
+              className={quietActionClass}
             >
-              <MonoMeta as="span" className="text-inherit">
-                ‹ frame
-              </MonoMeta>
+              <Meta as="span" className="text-inherit">
+                ‹ Frame
+              </Meta>
             </button>
 
             <button
@@ -468,30 +582,30 @@ function DaybreakNativeVideoPlayer({
               onClick={() => stepFrame(1)}
               aria-label="Step one frame forward"
               title="One frame forward (.)"
-              className={controlButtonClass}
+              className={quietActionClass}
             >
-              <MonoMeta as="span" className="text-inherit">
-                frame ›
-              </MonoMeta>
+              <Meta as="span" className="text-inherit">
+                Frame ›
+              </Meta>
             </button>
 
-            <MonoMeta as="span" className="ml-1.5 tabular-nums">
+            <Meta as="span" className="ml-2 tabular-nums">
               {statusLabel}
-            </MonoMeta>
+            </Meta>
           </div>
 
-          <div className="flex items-center gap-0.5">
+          <div className="ml-auto -mr-1.5 flex items-center gap-0.5">
             <button
               type="button"
               onClick={toggleMute}
               aria-label={isMuted ? "Unmute video" : "Mute video"}
               title={isMuted ? "Unmute (m)" : "Mute (m)"}
-              className={iconButtonClass}
+              className={iconActionClass}
             >
               {isMuted ? (
-                <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+                <VolumeX className="h-4 w-4" aria-hidden="true" />
               ) : (
-                <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <Volume2 className="h-4 w-4" aria-hidden="true" />
               )}
             </button>
 
@@ -500,12 +614,12 @@ function DaybreakNativeVideoPlayer({
               onClick={toggleFullscreen}
               aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
               title={isFullscreen ? "Exit fullscreen (f)" : "Fullscreen (f)"}
-              className={iconButtonClass}
+              className={iconActionClass}
             >
               {isFullscreen ? (
-                <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <Minimize2 className="h-4 w-4" aria-hidden="true" />
               ) : (
-                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <Maximize2 className="h-4 w-4" aria-hidden="true" />
               )}
             </button>
 
@@ -516,10 +630,10 @@ function DaybreakNativeVideoPlayer({
                 rel="noopener noreferrer"
                 title="Open video in new tab"
                 aria-label="Open video in new tab"
-                className={cn(iconButtonClass, "group !no-underline")}
+                className={cn(iconActionClass, "group !no-underline")}
               >
                 <ArrowUpRight
-                  className="h-3.5 w-3.5 icon-nudge-up-right"
+                  className="h-4 w-4 icon-nudge-up-right"
                   aria-hidden="true"
                 />
               </a>
@@ -527,56 +641,50 @@ function DaybreakNativeVideoPlayer({
           </div>
         </div>
 
-        {/* Speed control row (log2 slider 0.1x–3x with 1x magnetic detent & reset) */}
-        <div className="flex items-center gap-2.5">
-          <MonoMeta as="span" className="shrink-0">
-            speed
-          </MonoMeta>
+        {/* Quiet speed hairline row with physical 1x detent tick and conditional reset */}
+        <div className="mt-1 flex items-center gap-3">
+          <Meta as="span" className="shrink-0">
+            Speed
+          </Meta>
 
-          <input
-            type="range"
+          <DaybreakScrubber
             min={LOG2_MIN_SPEED}
             max={LOG2_MAX_SPEED}
             step={0.01}
             value={speedSliderVal}
-            aria-label="Playback speed"
-            style={
-              { "--range-progress": `${speedPct}%` } as React.CSSProperties
-            }
-            onInput={(event) => {
-              applyRate(logSliderToRate(Number(event.currentTarget.value)));
-            }}
-            onChange={(event) => {
-              applyRate(logSliderToRate(Number(event.currentTarget.value)));
-            }}
-            className="daybreak-video-range flex-1 max-w-[260px]"
+            progressPct={speedPct}
+            detentPct={NORMAL_SPEED_PCT}
+            ariaLabel="Playback speed"
+            ariaValueText={formatPlaybackRate(playbackRate)}
+            onInput={(val) => applyRate(logSliderToRate(val))}
+            onChange={(val) => applyRate(logSliderToRate(val))}
+            className="flex-1 max-w-64"
           />
 
-          <MonoMeta
+          <Meta
             as="output"
             title="Double-click for normal speed"
             onDoubleClick={() => applyRate(1)}
-            className="min-w-[3.25rem] text-right tabular-nums select-none"
-          >
-            {formatPlaybackRate(playbackRate)}
-          </MonoMeta>
-
-          <button
-            type="button"
-            onClick={() => applyRate(1)}
-            aria-label="Reset playback speed to 1x"
-            aria-pressed={isNormalSpeed}
             className={cn(
-              "inline-flex items-center justify-center rounded-sm border px-2 py-0.5 transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground cursor-pointer",
-              isNormalSpeed
-                ? "border-[var(--selection)]/60 bg-[var(--selection)]/15 text-foreground"
-                : "border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted/80 hover:text-foreground"
+              "min-w-10 text-left tabular-nums select-none",
+              !isNormalSpeed && "text-foreground"
             )}
           >
-            <MonoMeta as="span" className="text-inherit">
-              1×
-            </MonoMeta>
-          </button>
+            {formatPlaybackRate(playbackRate)}
+          </Meta>
+
+          {!isNormalSpeed ? (
+            <button
+              type="button"
+              onClick={() => applyRate(1)}
+              aria-label="Reset playback speed to 1x"
+              className={quietActionClass}
+            >
+              <Meta as="span" className="text-inherit">
+                Reset
+              </Meta>
+            </button>
+          ) : null}
         </div>
       </div>
     </div>
@@ -620,7 +728,7 @@ export function ArticleVideo(props: ArticleVideoProps) {
     <figure
       className={cn(
         "my-8 w-full",
-        isPortrait && "mx-auto max-w-[360px]"
+        isPortrait && "mx-auto max-w-sm"
       )}
     >
       {resolvedProvider === "native" ? (
@@ -641,7 +749,7 @@ export function ArticleVideo(props: ArticleVideoProps) {
       ) : (
         <div
           className={cn(
-            "relative w-full overflow-hidden rounded-md border border-border/50 bg-muted/20",
+            "relative w-full overflow-hidden rounded-lg border border-border/50 bg-muted/20",
             isPortrait ? "aspect-[9/16]" : "aspect-video"
           )}
         >
@@ -667,7 +775,7 @@ export function ArticleVideo(props: ArticleVideoProps) {
               href={safeCanonicalUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="group !no-underline inline-flex shrink-0 items-center gap-0.5 text-muted-foreground hover:text-foreground transition-colors duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground rounded-sm"
+              className="group !no-underline inline-flex shrink-0 items-center gap-0.5 rounded-lg px-2 py-1 text-muted-foreground transition-colors duration-120 hover:bg-muted/40 hover:text-foreground hover:shadow-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               title="Open video in new tab"
               aria-label={`Open ${cleanTitle} in new tab`}
             >

@@ -46,7 +46,7 @@ describe("remarkVideoEmbeds", () => {
       `[Video](https://www.youtube.com/shorts/fiAmFrRsh0k "daybreak-video aspect=portrait")`
     );
 
-    expect(html).toContain("max-w-[360px]");
+    expect(html).toContain("max-w-sm");
     expect(html).toContain("aspect-[9/16]");
     expect(html).toContain("youtube-nocookie.com/embed/fiAmFrRsh0k");
     expect(html).not.toContain("<figcaption");
@@ -62,8 +62,9 @@ describe("remarkVideoEmbeds", () => {
     expect(html).toContain('poster="https://images.euronews.com/poster.jpg"');
     expect(html).toContain("loop");
     expect(html).toContain("aspect-ratio:1920/1040");
-    expect(html).toContain("frame ›");
-    expect(html).toContain("speed");
+    expect(html).toContain("Frame ›");
+    expect(html).toContain("Speed");
+    expect(html).not.toContain("font-mono");
   });
 
   it("promotes standalone bare video URLs and Watch On placeholders while keeping inline prose video links as normal anchors", () => {
