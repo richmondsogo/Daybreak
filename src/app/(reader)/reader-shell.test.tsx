@@ -62,12 +62,19 @@ import {
   setLastActiveArticleId,
 } from "@/lib/readingProgress";
 
+import {
+  getReadArticleIdsSnapshot,
+  markArticleReadInBrowser,
+  resetBrowserReadStateForTests,
+} from "./read-state-context";
+
 // @ts-expect-error test environment global
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const SAMPLE_ARTICLES: SidebarArticle[] = [
   {
     id: 1,
+    url: "https://example.com/first",
     title: "First Article Title",
     authorName: "Ada Lovelace",
     publicationName: "Daybreak Notes",
@@ -78,6 +85,7 @@ const SAMPLE_ARTICLES: SidebarArticle[] = [
   },
   {
     id: 2,
+    url: "https://example.com/second",
     title: "Second Article Title",
     authorName: "Grace Hopper",
     publicationName: "Systems Journal",
@@ -111,6 +119,7 @@ describe("ReaderShell pending navigation lifecycle", () => {
     });
     container.remove();
     window.localStorage.clear();
+    resetBrowserReadStateForTests();
     vi.restoreAllMocks();
   });
 
@@ -410,5 +419,107 @@ describe("ReaderShell pending navigation lifecycle", () => {
       window.matchMedia = originalMatchMedia;
       vi.useRealTimers();
     }
+  });
+
+  it("supports invisible power-user keyboard shortcuts (j/k, o, m, / and Cmd+K Quick Jump) without visible hints or conflicts", async () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+
+    await renderAt("/read/1", "Article 1 Body");
+    // No visible shortcut hint badges or search triggers on screen
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.textContent).not.toMatch(/⌘K|Ctrl\+K|Press \/|Shortcuts/i);
+
+    // `j` moves to next article (/read/2)
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "j", bubbles: true }));
+    });
+    expect(routerPush).toHaveBeenCalledWith("/read/2");
+
+    // Simulate settled route on /read/2, then `k` moves back to /read/1
+    routerPush.mockReset();
+    await renderAt("/read/2", "Article 2 Body");
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", bubbles: true }));
+    });
+    expect(routerPush).toHaveBeenCalledWith("/read/1");
+
+    // Simulate settled route on /read/1 after pressing `k`, then `o` opens Article 1's original source URL
+    await renderAt("/read/1", "Article 1 Body");
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "o", bubbles: true }));
+    });
+    expect(openSpy).toHaveBeenCalledWith(
+      "https://example.com/first",
+      "_blank",
+      "noopener,noreferrer"
+    );
+
+    // `m` toggles local read/unread state in browser storage
+    await act(async () => {
+      markArticleReadInBrowser(1);
+    });
+    expect(getReadArticleIdsSnapshot().has(1)).toBe(true);
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "m", bubbles: true }));
+    });
+    expect(getReadArticleIdsSnapshot().has(1)).toBe(false);
+
+    // Single-key shortcuts do NOT hijack inputs or focused video players
+    routerPush.mockReset();
+    const input = document.createElement("input");
+    container.appendChild(input);
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "j", bubbles: true }));
+    });
+    expect(routerPush).not.toHaveBeenCalled();
+
+    const videoRegion = document.createElement("div");
+    videoRegion.setAttribute("role", "region");
+    videoRegion.setAttribute("aria-label", "Video player");
+    container.appendChild(videoRegion);
+    await act(async () => {
+      videoRegion.dispatchEvent(new KeyboardEvent("keydown", { key: "k", bubbles: true }));
+    });
+    expect(routerPush).not.toHaveBeenCalled();
+
+    // `/` opens invisible Quick Jump dialog, filters by author/publication, and Enter navigates
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true }));
+    });
+    const dialog = container.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    const searchInput = dialog!.querySelector("input") as HTMLInputElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )!.set!;
+      setter.call(searchInput, "Hopper");
+      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+      searchInput.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(dialog!.querySelectorAll('[role="option"]')).toHaveLength(1);
+
+    await act(async () => {
+      searchInput.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
+      );
+    });
+    expect(routerPush).toHaveBeenCalledWith("/read/2");
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+
+    // Cmd+K toggles Quick Jump open and Escape closes it
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })
+      );
+    });
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    await act(async () => {
+      container
+        .querySelector('[role="dialog"]')!
+        .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
   });
 });

@@ -102,6 +102,24 @@ export function subscribeToReadState(listener: () => void): () => void {
   };
 }
 
+function persistReadIds(nextIds: number[]): void {
+  const nextRaw = JSON.stringify(nextIds);
+  cachedRawValue = nextRaw;
+  cachedReadIds = nextIds;
+  cachedReadSet = nextIds.length > 0 ? new Set(nextIds) : EMPTY_READ_SET;
+  hasCachedSnapshot = true;
+
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(READ_STATE_STORAGE_KEY, nextRaw);
+    } catch {
+      // Keep the in-memory read state for the active tab if storage is blocked or full.
+    }
+  }
+
+  notifyListeners();
+}
+
 export function markArticleReadInBrowser(id: number): void {
   if (!Number.isInteger(id) || id <= 0) return;
 
@@ -115,21 +133,29 @@ export function markArticleReadInBrowser(id: number): void {
       ? baseIds.slice(baseIds.length - MAX_LOCAL_READ_IDS)
       : baseIds;
 
-  const nextRaw = JSON.stringify(cappedIds);
-  cachedRawValue = nextRaw;
-  cachedReadIds = cappedIds;
-  cachedReadSet = new Set(cappedIds);
-  hasCachedSnapshot = true;
+  persistReadIds(cappedIds);
+}
 
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.setItem(READ_STATE_STORAGE_KEY, nextRaw);
-    } catch {
-      // Keep the in-memory read state for the active tab if storage is blocked or full.
-    }
+export function markArticleUnreadInBrowser(id: number): void {
+  if (!Number.isInteger(id) || id <= 0) return;
+
+  const currentSet = getReadArticleIdsSnapshot();
+  if (!currentSet.has(id)) return;
+
+  const nextIds = cachedReadIds.filter((existing) => existing !== id);
+  persistReadIds(nextIds);
+}
+
+export function toggleArticleReadInBrowser(id: number): boolean {
+  if (!Number.isInteger(id) || id <= 0) return false;
+
+  const currentSet = getReadArticleIdsSnapshot();
+  if (currentSet.has(id)) {
+    markArticleUnreadInBrowser(id);
+    return false;
   }
-
-  notifyListeners();
+  markArticleReadInBrowser(id);
+  return true;
 }
 
 export function resetBrowserReadStateForTests(): void {
@@ -148,11 +174,15 @@ export function resetBrowserReadStateForTests(): void {
 
 interface ReadStateContextValue {
   markReadLocally: (id: number) => void;
+  markUnreadLocally: (id: number) => void;
+  toggleReadLocally: (id: number) => boolean;
   isLocallyRead: (id: number) => boolean;
 }
 
 const ReadStateContext = createContext<ReadStateContextValue>({
   markReadLocally: () => {},
+  markUnreadLocally: () => {},
+  toggleReadLocally: () => false,
   isLocallyRead: () => false,
 });
 
@@ -167,14 +197,27 @@ export function ReadStateProvider({ children }: { children: ReactNode }) {
     markArticleReadInBrowser(id);
   }, []);
 
+  const markUnreadLocally = useCallback((id: number) => {
+    markArticleUnreadInBrowser(id);
+  }, []);
+
+  const toggleReadLocally = useCallback((id: number) => {
+    return toggleArticleReadInBrowser(id);
+  }, []);
+
   const isLocallyRead = useCallback(
     (id: number) => localReadIds.has(id),
     [localReadIds]
   );
 
   const value = useMemo(
-    () => ({ markReadLocally, isLocallyRead }),
-    [markReadLocally, isLocallyRead]
+    () => ({
+      markReadLocally,
+      markUnreadLocally,
+      toggleReadLocally,
+      isLocallyRead,
+    }),
+    [markReadLocally, markUnreadLocally, toggleReadLocally, isLocallyRead]
   );
 
   return (

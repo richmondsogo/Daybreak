@@ -73,7 +73,7 @@ describe("sources/fetchSources", () => {
         return {
           httpStatus: 200,
           contentType: "text/html; charset=utf-8",
-          html: `<html><head><title>Good External Article</title></head><body><article><h1>Good External Article</h1>${makeLongBody(90)}</article></body></html>`,
+          html: `<html><head><title>Good External Article | Link Feed</title></head><body><article><h1>Good External Article</h1>${makeLongBody(90)}</article></body></html>`,
         };
       }
       if (url === "https://external.example.com/stub") {
@@ -109,6 +109,9 @@ describe("sources/fetchSources", () => {
       "Inline Blog",
       "Link Feed",
     ]);
+    expect(
+      stored.find((a) => a.publicationName === "Link Feed")?.title
+    ).toBe("Good External Article");
 
     // Second run should skip the two stored "ok" articles without re-fetching external.example.com/good.
     httpFetch.mockClear();

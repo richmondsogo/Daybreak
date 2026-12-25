@@ -8,7 +8,7 @@
 
 ### 1. Ingestion Pipelines (`src/ingest/`, `src/cli/`, `.github/workflows/`)
 - **Medium Digests**: `ImapflowClient` → `parseDigestEmail` → `normalizeUrl` → `fetchArticleHtml` (direct fetch with Freedium mirror fallbacks) → `extractArticleContent` (JSDOM + Readability + Turndown) → `cleanArticleMarkdown` + `extractSubtitle` → `upsertArticle` + `markEmailProcessed`.
-- **Web Sources (`src/ingest/sources/`)**: `parseFeed` (RSS 2.0 / Atom 1.0) and `parseHtmlSources` (Brutalist Report, Lite CNN) discover articles across 8 curated sources, skip existing `"ok"` URLs (`getExistingOkArticleUrls`), convert inline HTML (`htmlFragmentToMarkdown`) or fetch full HTML (`extractArticleContent`), reject blocked/error pages and enforce word-count quality floors, and upsert via `upsertArticle`.
+- **Web Sources (`src/ingest/sources/`)**: `parseFeed` (RSS 2.0 / Atom 1.0) discovers articles across 14 curated sources (`registry.ts`), skips existing `"ok"` URLs (`getExistingOkArticleUrls`), converts inline HTML (`htmlFragmentToMarkdown`) or fetches full HTML (`extractArticleContent`), rejects blocked/error pages and enforces word-count quality floors, and upserts via `upsertArticle`. `sourceLab.ts` (`pnpm source-lab`) probes and vets candidate feeds before promotion.
 - **Orchestration**: Runs either locally via CLI (`pnpm fetch-digests`, `pnpm fetch-sources`) or autonomously in the cloud via GitHub Actions (`.github/workflows/fetch-digests.yml`) on a twice-daily cron.
 - **Concurrency & Politeness**: Both pipelines process candidate articles with bounded worker concurrency (`ARTICLE_FETCH_CONCURRENCY`) and per-worker politeness delays (`ARTICLE_FETCH_DELAY_MS`).
 - **Resilience**: Paywalled Medium fetches automatically fall back to configured Freedium mirrors. New Medium UI chrome leaks surface as soft warnings in `errorSummary` via `detectResidualChromeMarkers()`. Web source failures are isolated per source so one dead feed never blocks the run.
@@ -20,8 +20,8 @@
   - `processed_emails`: Tracks processed IMAP `message_id`s so digest runs are idempotent.
 - **Boundary**: Only `src/db/*.ts` imports `@libsql/client` or `drizzle-orm` directly. `listArticles(db, { limit })` bounds sidebar queries to `DEFAULT_SIDEBAR_ARTICLE_LIMIT` (`500`).
 
-### 3. Reader Web UI (`src/app/`, `src/components/`, `src/server/`)
-- **Architecture**: Next.js App Router deployed on Vercel with Server Components for data reading and Server Actions (`markArticleReadAction`).
+### 3. Reader Web UI (`src/app/`, `src/components/`)
+- **Architecture**: Next.js App Router deployed on Vercel with Server Components for read-only database queries and strictly browser-local read state (`localStorage` via `ReadStateProvider`) so multi-visitor browsers never mutate shared state.
 - **Environment Boundary**: Web routes (`src/app/`, `src/components/`) never import `src/lib/ingest-env.ts` (enforced by ESLint). They read only `DATABASE_PATH`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, and `LOG_LEVEL` from `src/lib/env.ts`.
 - **Design System**: Strict typography gate (`src/components/ui/typography.tsx`), `IBM Plex Sans` + `Geist Mono` (`<Wordmark>` and code blocks), OS-driven `prefers-color-scheme`, viewport-locked master-detail layout (`ReaderShell`), and zero pagination/filter buttons.
 

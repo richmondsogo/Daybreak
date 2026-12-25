@@ -3,7 +3,6 @@ import type { ReaderArticle } from "./articles";
 import {
   clearArticleCache,
   getCachedArticle,
-  markCachedArticleRead,
   setCachedArticle,
 } from "./articleCache";
 
@@ -49,13 +48,5 @@ describe("db/articleCache", () => {
 
     expect(getCachedArticle(7, t0 + 5 * 60 * 1000 - 1)?.id).toBe(7);
     expect(getCachedArticle(7, t0 + 5 * 60 * 1000)).toBeUndefined();
-  });
-
-  it("updates cached isRead in place via markCachedArticleRead", () => {
-    const t0 = 20_000;
-    setCachedArticle(12, makeArticle(12, false), t0);
-    markCachedArticleRead(12);
-
-    expect(getCachedArticle(12, t0 + 100)?.isRead).toBe(true);
   });
 });
