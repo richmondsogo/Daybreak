@@ -121,7 +121,10 @@ async function resolveCandidateArticle(
     return { skipReason: "paywalled preview" };
   }
 
-  const extracted = extractArticleContent(fetched.html, candidate.url);
+  const extracted = extractArticleContent(
+    fetched.html,
+    fetched.finalUrl || candidate.url
+  );
   if (extracted.wordCount < FETCH_MIN_WORDS) {
     return { skipReason: `extracted content too short (${extracted.wordCount} words)` };
   }

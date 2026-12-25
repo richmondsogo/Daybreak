@@ -286,6 +286,10 @@ article sub {
   bottom: -0.22em;
 }
 
+.article-prose :is(h2, h3, h4, h5, h6) + :is(h2, h3, h4, h5, h6) {
+  margin-top: 1.25rem;
+}
+
 .article-table-wrap {
   width: 100%;
   overflow-x: auto;
@@ -360,6 +364,11 @@ article sub {
 
 .comment-prose > * + * {
   margin-top: 0.625rem;
+}
+
+.comment-prose :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 600;
+  color: var(--foreground);
 }
 
 .comment-prose a {

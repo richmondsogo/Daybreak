@@ -142,8 +142,10 @@ function isSkippableMarkdownBlock(block: string): boolean {
   const trimmed = block.trim();
   if (!trimmed) return true;
   if (/^#{1,6}\s/.test(trimmed)) return true;
+  if (/^[^\r\n]+\r?\n[=-]{3,}\s*$/.test(trimmed)) return true;
   if (/^```/.test(trimmed)) return true;
   if (/^(!\[[^\]]*\]\([^)]*\)\s*)+$/.test(trimmed)) return true;
+  if (/^\[[^\]]*\]\([^)\s]+\s+"daybreak-video(?:\s[^"]*)?"\)$/.test(trimmed)) return true;
   if (/^([-*_])\1{2,}$/.test(trimmed)) return true;
   if (/^https?:\/\/\S+$/.test(trimmed)) return true;
   if (/^\|.*\|$/.test(trimmed)) return true;

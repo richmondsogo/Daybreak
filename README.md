@@ -123,6 +123,7 @@ Daybreak is a calm, dense, type-driven private reader for Medium Daily Digest em
 | `pnpm inspect-db` | Displays database statistics, counts by fetch status, and recent additions. | Read-only query against SQLite / Turso. |
 | `pnpm purge-old-articles` | Removes articles older than 90 days (`--confirm` required to execute). | Safe dry-run by default. |
 | `pnpm backfill-subtitles` | Extracts missing subtitles for stored articles (`--apply` required to write). | Safe dry-run by default. |
+| `pnpm backfill-videos` | Re-extracts stored articles to recover missing video embeds (`--apply` required to write). | Safe dry-run by default; skips rows losing body text. |
 | `pnpm db:generate` | Generates SQLite migration files from schema definitions. | Generates migrations in `drizzle/migrations/`. |
 | `pnpm db:migrate-to-turso` | Transfers local SQLite records to remote Turso database. | Idempotent upsert into Turso. |
 | `gh workflow run fetch-digests.yml` | Manually triggers the GitHub Actions background ingestion job. | Runs ingestion on GitHub runner. |

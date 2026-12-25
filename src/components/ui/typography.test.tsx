@@ -1,6 +1,42 @@
 import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ListItemTitle, ListItemTitleSelected, ArticleSubtitle, Wordmark, MonoMeta } from "./typography";
+import {
+  ArticleHeading1,
+  ArticleHeading2,
+  ArticleHeading3,
+  ArticleHeading4,
+  ListItemTitle,
+  ListItemTitleSelected,
+  ArticleSubtitle,
+  Wordmark,
+  MonoMeta,
+} from "./typography";
+
+describe("typography - article headings", () => {
+  it("renders distinct typographic hierarchy across ArticleHeading1 through ArticleHeading4", () => {
+    const h1 = renderToStaticMarkup(<ArticleHeading1>1. Introduction</ArticleHeading1>);
+    const h2 = renderToStaticMarkup(<ArticleHeading2>2.1 The task</ArticleHeading2>);
+    const h3 = renderToStaticMarkup(<ArticleHeading3>Details</ArticleHeading3>);
+    const h4 = renderToStaticMarkup(<ArticleHeading4>Sub-detail</ArticleHeading4>);
+
+    // Body h1 renders as semantic <h2> (preserving one <h1> for the page title) with larger scale than h2
+    expect(h1).toContain("<h2");
+    expect(h1).toContain("text-[26px]");
+    expect(h1).toContain("md:text-[28px]");
+    expect(h1).toContain("font-semibold");
+
+    expect(h2).toContain("<h2");
+    expect(h2).toContain("md:text-[24px]");
+    expect(h2).toContain("font-semibold");
+
+    expect(h3).toContain("<h3");
+    expect(h3).toContain("text-[20px]");
+
+    expect(h4).toContain("<h4");
+    expect(h4).toContain("text-[19px]");
+    expect(h4).toContain("font-semibold");
+  });
+});
 
 describe("typography - ListItemTitle", () => {
   it("renders with text-foreground by default when isRead is false", () => {

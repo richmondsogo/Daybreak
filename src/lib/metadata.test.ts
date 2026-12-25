@@ -135,6 +135,11 @@ describe("extractPlainTextExcerpt & buildArticleMetaDescription", () => {
     const markdown = [
       "# Why Small Tools Last",
       "",
+      "Intro Section",
+      "=============",
+      "",
+      '[Demo Talk](https://www.youtube.com/watch?v=W4LvgKvMwTY "daybreak-video")',
+      "",
       "![Hero photo](https://example.com/hero.jpg)",
       "",
       "Most modern software tries to be an entire [operating system](https://example.com) instead of doing **one job** well.",
