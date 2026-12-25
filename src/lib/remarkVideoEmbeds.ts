@@ -74,6 +74,12 @@ function makeVideoEmbedNode(embed: ParsedVideoEmbed): MdastNode {
   if (embed.aspectRatio) {
     hProperties["data-aspect-ratio"] = embed.aspectRatio;
   }
+  if (embed.loop) {
+    hProperties["data-loop"] = "1";
+  }
+  if (embed.fps) {
+    hProperties["data-fps"] = String(embed.fps);
+  }
 
   return {
     type: "videoEmbed",

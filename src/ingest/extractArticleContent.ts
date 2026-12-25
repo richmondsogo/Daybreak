@@ -5,9 +5,14 @@ import {
   countWordsWithoutVideoTokens,
   hydrateVideoTokensInMarkdown,
   normalizeDomVideos,
+  type UnresolvedVideoWidget,
 } from "./normalizeDomVideos";
 
-export { normalizeDomVideos };
+export { normalizeDomVideos, type UnresolvedVideoWidget };
+
+export interface ExtractContentOptions {
+  preserveUnresolvedVideoWidgets?: boolean;
+}
 
 function createBaseTurndownService(): TurndownService {
   const turndownService = new TurndownService({ headingStyle: "atx" });
@@ -372,6 +377,11 @@ function stripPageChrome(document: Document): void {
     // Substack subscribe/share chrome
     '[class*="subscribe-widget"]',
     'a[href*="action=share"]',
+    // Blog comment sections that can outscore short link posts in Readability
+    "#comments",
+    ".comments-contain",
+    ".comment-contain",
+    ".comment-reply-contain",
   ];
 
   for (const el of Array.from(document.querySelectorAll(chromeSelectors.join(", ")))) {
@@ -572,12 +582,89 @@ export function normalizeDomImages(document: Document, sourceUrl: string): void 
   }
 }
 
+function extractKottkeWebPost(
+  document: Document,
+  sourceUrl: string,
+  options?: ExtractContentOptions
+): {
+  title?: string;
+  byline?: string;
+  contentMarkdown: string;
+  wordCount: number;
+  unresolvedVideoWidgets?: UnresolvedVideoWidget[];
+} | null {
+  let host = "";
+  try {
+    host = new URL(sourceUrl).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+  if (host !== "kottke.org" && host !== "www.kottke.org") {
+    return null;
+  }
+
+  const post = document.querySelector("div.post");
+  if (!post) return null;
+
+  const clone = post.cloneNode(true) as Element;
+  for (const chrome of Array.from(
+    clone.querySelectorAll(
+      ".post-meta, .post-actions, .share-menu, script, style, noscript"
+    )
+  )) {
+    chrome.remove();
+  }
+
+  // Strip duplicate aria-hidden preview cards underneath embedded video players
+  for (const card of Array.from(clone.querySelectorAll(".url-card"))) {
+    if (card.querySelector("lite-youtube, lite-vimeo, iframe, video")) {
+      for (const preview of Array.from(
+        card.querySelectorAll('a[aria-hidden="true"], .url-card-content')
+      )) {
+        preview.remove();
+      }
+    }
+  }
+
+  const rawTitle =
+    document.querySelector('meta[property="og:title"]')?.getAttribute("content") ||
+    document.title ||
+    "";
+  const cleanedTitle =
+    rawTitle.replace(/\s*[|\-–—]\s*kottke\.org\s*$/i, "").trim() || undefined;
+
+  const fragment = htmlFragmentToMarkdown(clone.innerHTML, sourceUrl, options);
+  return {
+    title: cleanedTitle,
+    byline: "Jason Kottke",
+    contentMarkdown: fragment.contentMarkdown,
+    wordCount: fragment.wordCount,
+    ...(fragment.unresolvedVideoWidgets
+      ? { unresolvedVideoWidgets: fragment.unresolvedVideoWidgets }
+      : {}),
+  };
+}
+
 export function extractArticleContent(
   html: string,
-  sourceUrl: string
-): { title?: string; byline?: string; contentMarkdown: string; wordCount: number } {
+  sourceUrl: string,
+  options?: ExtractContentOptions
+): {
+  title?: string;
+  byline?: string;
+  contentMarkdown: string;
+  wordCount: number;
+  unresolvedVideoWidgets?: UnresolvedVideoWidget[];
+} {
   const dom = new JSDOM(html, { url: sourceUrl });
   const document = dom.window.document;
+
+  // Kottke.org web pages wrap short link-blog posts + <lite-youtube> cards inside `div.post`,
+  // which site comments/menus can outscore in Readability.
+  const kottkePost = extractKottkeWebPost(document, sourceUrl, options);
+  if (kottkePost && kottkePost.wordCount > 0) {
+    return kottkePost;
+  }
 
   // 1. Strip inline scripts containing __remixContext or __MIDDLEWARE_STATE__
   const scripts = document.querySelectorAll("script:not([src])");
@@ -632,7 +719,9 @@ export function extractArticleContent(
 
   // 5. Promote lazy / <picture> / srcset images, normalize video embeds, and un-hide gallery photos before Readability runs
   normalizeDomImages(document, sourceUrl);
-  const videoMap = normalizeDomVideos(document, sourceUrl);
+  const unresolvedWidgets: UnresolvedVideoWidget[] | undefined =
+    options?.preserveUnresolvedVideoWidgets ? [] : undefined;
+  const videoMap = normalizeDomVideos(document, sourceUrl, unresolvedWidgets);
 
   // 6. Run Readability
   const reader = new Readability(document);
@@ -660,13 +749,21 @@ export function extractArticleContent(
     byline: cleanBylineText(article.byline) || fallbackByline,
     contentMarkdown,
     wordCount,
+    ...(unresolvedWidgets && unresolvedWidgets.length > 0
+      ? { unresolvedVideoWidgets: unresolvedWidgets }
+      : {}),
   };
 }
 
 export function htmlFragmentToMarkdown(
   html: string,
-  baseUrl: string
-): { contentMarkdown: string; wordCount: number } {
+  baseUrl: string,
+  options?: ExtractContentOptions
+): {
+  contentMarkdown: string;
+  wordCount: number;
+  unresolvedVideoWidgets?: UnresolvedVideoWidget[];
+} {
   if (!html || !html.trim()) {
     return { contentMarkdown: "", wordCount: 0 };
   }
@@ -675,7 +772,9 @@ export function htmlFragmentToMarkdown(
   const document = dom.window.document;
 
   // Extract allowlisted video embeds before stripping remaining untrusted iframes/scripts.
-  const videoMap = normalizeDomVideos(document, baseUrl);
+  const unresolvedWidgets: UnresolvedVideoWidget[] | undefined =
+    options?.preserveUnresolvedVideoWidgets ? [] : undefined;
+  const videoMap = normalizeDomVideos(document, baseUrl, unresolvedWidgets);
 
   for (const el of document.querySelectorAll("script, style, iframe, noscript")) {
     el.remove();
@@ -701,5 +800,11 @@ export function htmlFragmentToMarkdown(
   );
   const wordCount = countWordsWithoutVideoTokens(document.body.textContent || "");
 
-  return { contentMarkdown, wordCount };
+  return {
+    contentMarkdown,
+    wordCount,
+    ...(unresolvedWidgets && unresolvedWidgets.length > 0
+      ? { unresolvedVideoWidgets: unresolvedWidgets }
+      : {}),
+  };
 }

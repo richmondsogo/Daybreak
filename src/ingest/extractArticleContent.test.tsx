@@ -3,6 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { extractArticleContent, htmlFragmentToMarkdown } from "./extractArticleContent";
+import {
+  parseMp4FpsFromBuffer,
+  resolveExternalVideoWidgets,
+} from "./resolveExternalVideos";
 import { remarkSubSup } from "../lib/remarkSubSup";
 import { readFileSync } from "fs";
 import { join } from "path";
@@ -457,5 +461,137 @@ describe("extractArticleContent", () => {
     expect(embedlyResult.contentMarkdown).toContain(
       '[Instant Emacs Demo](https://www.youtube.com/watch?v=DthQWtf3oBM "daybreak-video")'
     );
+  });
+
+  it("extracts Kottke web div.post <lite-youtube>, Future PLC YouTube facades, and <video loop> cleanly", () => {
+    const kottkeWebHtml = `<!doctype html><html><head><title>Ski Movie - kottke.org</title></head><body>
+      <nav><a href="/">kottke.org</a></nav>
+      <div class="post">
+        <div class="post-meta">posted 3d ago by Jason Kottke</div>
+        <p><a href="https://www.youtube.com/watch?v=KJVXCFgEXw8">Not a Chick Flick</a>. Great freeride ski film from Jackson Hole.</p>
+        <div class="url-card">
+          <div><lite-youtube videoid="KJVXCFgEXw8"></lite-youtube></div>
+          <a href="https://www.youtube.com/watch?v=KJVXCFgEXw8" aria-hidden="true"><div class="url-card-content"><div class="url-card-title">Duplicate Card Title</div></div></a>
+        </div>
+        <div class="post-actions"><a href="#">Fave</a></div>
+      </div>
+      <div id="comments" class="comments-contain"><p>Long comment thread that should never replace the short post body.</p></div>
+    </body></html>`;
+
+    const kottkeExtracted = extractArticleContent(
+      kottkeWebHtml,
+      "https://kottke.org/26/12/0050209-not-a-chick-flick"
+    );
+    expect(kottkeExtracted.contentMarkdown).toContain(
+      '[Video](https://www.youtube.com/watch?v=KJVXCFgEXw8 "daybreak-video")'
+    );
+    expect(kottkeExtracted.contentMarkdown).toContain("Great freeride ski film");
+    expect(kottkeExtracted.contentMarkdown).not.toContain("Duplicate Card Title");
+    expect(kottkeExtracted.contentMarkdown).not.toContain("Long comment thread");
+    expect(kottkeExtracted.contentMarkdown).not.toContain("Fave");
+
+    const futurePlcHtml = `<!doctype html><html><body><article>
+      <h1>AWS and Formula 1</h1>
+      <p>Formula 1 partnered with AWS across twenty-four races to bring real-time race strategy insights and telemetry visualizations to millions of fans worldwide.</p>
+      <div class="youtube-video youtube-facade">
+        <div class="watch-on-iframe-6G1g40eZUls" data-yt-video-token="6G1g40eZUls" title="How F1 built an AI-ready data foundation - YouTube"></div>
+        <a href="https://youtu.be/6G1g40eZUls">Watch On</a>
+      </div>
+      <p>The telemetry pipeline processes over a million data points per second across every car on the grid during live broadcasts.</p>
+      <video src="/videos/demo.mp4" poster="/images/poster.png" width="2560" height="1440" muted loop playsinline controls></video>
+    </article></body></html>`;
+
+    const futureResult = extractArticleContent(
+      futurePlcHtml,
+      "https://www.techradar.com/pro/f1-aws"
+    );
+    expect(futureResult.contentMarkdown).toContain(
+      '[How F1 built an AI-ready data foundation](https://www.youtube.com/watch?v=6G1g40eZUls "daybreak-video")'
+    );
+    expect(futureResult.contentMarkdown).not.toContain("Watch On");
+    expect(futureResult.contentMarkdown).toContain(
+      '[Video](https://www.techradar.com/videos/demo.mp4 "daybreak-video type=native ratio=2560/1440 loop=1 poster=https%3A%2F%2Fwww.techradar.com%2Fimages%2Fposter.png")'
+    );
+  });
+
+  it("resolves LessWrong unhydrated iframe-widget & srcdoc base64 videos via external source pages without touching non-video widgets", async () => {
+    const lwHtml = `<!doctype html><html><body>
+      <div hidden id="S:1">
+        <div id="postBody">
+          <div class="commentOnSelection">
+            <h1>Monkey bar mitosis</h1>
+            <p>Here is a video showing mitosis from prometaphase to anaphase with microtubules in purple and PRC1 in green.</p>
+            <p><i>(Higher resolution video at <a href="https://reprogeneticsinstitute.org/articles/Monkey_bar_mitosis.html">https://reprogeneticsinstitute.org/articles/Monkey_bar_mitosis.html</a>.)</i></p>
+            <div class="iframe-widget" data-iframe-widget-id="CLTKr8Tj77eBBMpcc"></div>
+            <p><i>(Video S4 from Renda et al. 2022)</i></p>
+            <p><i>(This widget may be best viewed on a wider screen at <a href="https://reprogeneticsinstitute.org/articles/Monkey_bar_mitosis.html">reprogeneticsinstitute.org</a>.)</i></p>
+            <div class="iframe-widget" data-iframe-widget-id="nonVideoCanvasWidget"></div>
+            <p>Additional biology explanation discussing chromosome congression, kinetochores, and spindle mechanics in eukaryotic cells.</p>
+          </div>
+        </div>
+      </div>
+    </body></html>`;
+
+    const extracted = extractArticleContent(
+      lwHtml,
+      "https://www.lesswrong.com/posts/RTsH4TaGLTCissi9g/monkey-bar-mitosis",
+      { preserveUnresolvedVideoWidgets: true }
+    );
+    // Only the video widget is collected, NOT the non-video interactive canvas widget
+    expect(extracted.unresolvedVideoWidgets).toHaveLength(1);
+    expect(extracted.unresolvedVideoWidgets![0].candidateUrls).toEqual([
+      "https://reprogeneticsinstitute.org/articles/Monkey_bar_mitosis.html",
+    ]);
+
+    const resolved = await resolveExternalVideoWidgets(
+      extracted.contentMarkdown,
+      extracted.unresolvedVideoWidgets,
+      {
+        httpFetch: async () => ({
+          httpStatus: 200,
+          contentType: "text/html",
+          html: `<!doctype html><html><body>
+            <video src="/videos/renda2022-video-s4-prc1.mp4" poster="/videos/renda2022-video-s4-prc1.jpg" loop controls></video>
+          </body></html>`,
+        }),
+        probeMp4Fps: async () => 16,
+      }
+    );
+
+    expect(resolved).toContain(
+      '[Video](https://reprogeneticsinstitute.org/videos/renda2022-video-s4-prc1.mp4 "daybreak-video type=native loop=1 fps=16 poster=https%3A%2F%2Freprogeneticsinstitute.org%2Fvideos%2Frenda2022-video-s4-prc1.jpg")'
+    );
+    expect(resolved).not.toContain("DAYBREAKUNRESOLVEDVIDEO");
+
+    // Verify minimal synthetic MP4 moov box FPS parsing (timescale=16384, sample_delta=1024 => 16 fps)
+    const box = (type: string, payload: Buffer): Buffer => {
+      const header = Buffer.alloc(8);
+      header.writeUInt32BE(8 + payload.length, 0);
+      header.write(type, 4, 4, "ascii");
+      return Buffer.concat([header, payload]);
+    };
+    const mdhdPayload = Buffer.alloc(24);
+    mdhdPayload.writeUInt32BE(16384, 12); // timescale
+    const hdlrPayload = Buffer.alloc(16);
+    hdlrPayload.write("vide", 8, 4, "ascii");
+    const sttsPayload = Buffer.alloc(16);
+    sttsPayload.writeUInt32BE(1, 4); // entryCount
+    sttsPayload.writeUInt32BE(59, 8); // sampleCount
+    sttsPayload.writeUInt32BE(1024, 12); // sampleDelta
+    const moov = box(
+      "moov",
+      box(
+        "trak",
+        box(
+          "mdia",
+          Buffer.concat([
+            box("mdhd", mdhdPayload),
+            box("hdlr", hdlrPayload),
+            box("minf", box("stbl", box("stts", sttsPayload))),
+          ])
+        )
+      )
+    );
+    expect(parseMp4FpsFromBuffer(moov)).toBe(16);
   });
 });

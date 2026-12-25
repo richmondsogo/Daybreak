@@ -21,10 +21,10 @@ export default function NotFound() {
           404
         </Meta>
         <ArticleTitle className="mb-3">
-          This page drifted off the margin.
+          Nothing to read here.
         </ArticleTitle>
         <Meta as="p" className="mb-8">
-          The link you followed doesn&apos;t match any page in {APP_NAME}.
+          Either the link is broken, or you&apos;ve officially reached the end of the internet.
         </Meta>
 
         <Link
@@ -32,7 +32,7 @@ export default function NotFound() {
           className="group inline-flex items-center gap-2 rounded-md border border-border bg-card px-4 py-2 text-foreground shadow-elevated transition-[background-color,border-color,transform] duration-150 hover:bg-accent active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground"
         >
           <ArrowLeft className="h-3.5 w-3.5 icon-nudge-left" />
-          <UiLabel>Return to {APP_NAME}</UiLabel>
+          <UiLabel>Back to {APP_NAME}</UiLabel>
         </Link>
       </div>
     </main>

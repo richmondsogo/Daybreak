@@ -5,6 +5,7 @@ import {
   parseBareVideoLink,
   parseVideoMarkdownLink,
   resolveVideoEmbedFromUrl,
+  sanitizeFps,
   sanitizeVideoTitle,
   serializeVideoMarkdown,
 } from "./videoEmbeds";
@@ -151,9 +152,34 @@ describe("videoEmbeds - Markdown serialization & parsing roundtrip", () => {
       "Animal Oddballs clip"
     );
     expect(parsed).toEqual(nativeEmbed);
+
+    // Native video with loop & fps metadata (e.g. microscopy / scientific clips)
+    const loopFpsEmbed = resolveVideoEmbedFromUrl(
+      "https://reprogeneticsinstitute.org/videos/renda2022-video-s4-prc1.mp4",
+      {
+        posterUrl: "https://reprogeneticsinstitute.org/videos/renda2022-video-s4-prc1.jpg",
+        forceNative: true,
+        loop: true,
+        fps: 16,
+      }
+    )!;
+    const loopFpsMd = serializeVideoMarkdown(loopFpsEmbed);
+    expect(loopFpsMd).toContain("loop=1 fps=16");
+    expect(
+      parseVideoMarkdownLink(
+        loopFpsEmbed.canonicalUrl,
+        'daybreak-video type=native loop=1 fps=16 poster=https%3A%2F%2Freprogeneticsinstitute.org%2Fvideos%2Frenda2022-video-s4-prc1.jpg',
+        "Video"
+      )
+    ).toEqual(loopFpsEmbed);
+
+    expect(sanitizeFps(16)).toBe(16);
+    expect(sanitizeFps("29.97")).toBe(29.97);
+    expect(sanitizeFps(0)).toBeUndefined();
+    expect(sanitizeFps(999)).toBeUndefined();
   });
 
-  it("strips generic boilerplate titles and distinguishes bare video links from prose links", () => {
+  it("strips generic boilerplate titles and distinguishes bare/watch-placeholder links from prose links", () => {
     expect(sanitizeVideoTitle("YouTube video player")).toBeUndefined();
     expect(sanitizeVideoTitle("Vimeo video")).toBeUndefined();
     expect(sanitizeVideoTitle("What Is the Greenhouse Effect?")).toBe(
@@ -166,6 +192,13 @@ describe("videoEmbeds - Markdown serialization & parsing roundtrip", () => {
         "https://www.youtube.com/watch?v=J7-0pas72KI"
       )
     ).toMatchObject({ provider: "youtube" });
+
+    expect(
+      parseBareVideoLink("https://youtu.be/6G1g40eZUls", "Watch On")
+    ).toMatchObject({
+      provider: "youtube",
+      canonicalUrl: "https://www.youtube.com/watch?v=6G1g40eZUls",
+    });
 
     // Prose anchor text must NOT auto-convert into a video embed
     expect(

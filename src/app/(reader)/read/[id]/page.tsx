@@ -107,10 +107,10 @@ function ArticleNotFound() {
       <div className="max-w-md">
         <NotFoundIllustration className="mx-auto mb-6 max-w-[260px]" />
         <SectionLabel as="h2" className="block mb-2.5 text-foreground">
-          Article not found
+          No such article.
         </SectionLabel>
         <Meta as="p">
-          The article you are looking for does not exist or has been removed.
+          This one either got purged or never made it to press.
         </Meta>
       </div>
     </div>
