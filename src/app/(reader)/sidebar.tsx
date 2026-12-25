@@ -4,12 +4,8 @@ import { useCallback, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { SidebarArticle } from "@/db/articles";
-import {
-  ListItemTitle,
-  ListItemTitleSelected,
-  Meta,
-  Wordmark,
-} from "@/components/ui/typography";
+import { Meta, Wordmark } from "@/components/ui/typography";
+import { SidebarSwipeRow } from "@/components/sidebar-swipe-row";
 import { cn } from "@/lib/utils";
 import { articlePath } from "@/lib/routes";
 import { APP_NAME } from "@/lib/brand";
@@ -19,6 +15,8 @@ import {
 } from "@/lib/prefetchStrategy";
 import { PwaInstallPrompt } from "@/components/pwa-install-prompt";
 import { useReadState } from "./read-state-context";
+import { useSavedState } from "./saved-state-context";
+import { useOffline } from "./offline-context";
 
 function getNavigatorConnection(): NetworkInformationLike | undefined {
   if (typeof navigator === "undefined") {
@@ -32,19 +30,25 @@ function getNavigatorConnection(): NetworkInformationLike | undefined {
 export function Sidebar({
   articles,
   pendingArticleId = null,
+  offlineNoticeArticleId = null,
   onSelectArticle,
+  onOfflineUnavailableSelect,
   onResetPending,
   className,
 }: {
   articles: SidebarArticle[];
   pendingArticleId?: number | null;
+  offlineNoticeArticleId?: number | null;
   onSelectArticle?: (article: SidebarArticle) => void;
+  onOfflineUnavailableSelect?: (article: SidebarArticle) => void;
   onResetPending?: () => void;
   className?: string;
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { isLocallyRead } = useReadState();
+  const { isLocallyRead, toggleReadLocally } = useReadState();
+  const { isLocallySaved, toggleSavedLocally } = useSavedState();
+  const { isOnline, isArticleCached, cacheArticleNow } = useOffline();
   const prefetchedRef = useRef<Set<string>>(new Set());
   const prewarmedImagesRef = useRef<Set<string>>(new Set());
 
@@ -77,15 +81,27 @@ export function Sidebar({
 
   const prefetchOnIntent = useCallback(
     (href: string, thumbnailUrl?: string | null) => {
+      if (!isOnline) return;
       const plan = getIdlePrefetchPlan(getNavigatorConnection());
       prefetchArticle(href, thumbnailUrl, plan.allowIntentImagePrewarm);
     },
-    [prefetchArticle]
+    [isOnline, prefetchArticle]
+  );
+
+  const handleToggleSaved = useCallback(
+    (id: number) => {
+      const nowSaved = toggleSavedLocally(id);
+      if (nowSaved) {
+        cacheArticleNow(id);
+      }
+    },
+    [toggleSavedLocally, cacheArticleNow]
   );
 
   // Warm the top visible articles once the browser is idle, staggered and scaled
   // to connection quality so slow links aren't clogged by background downloads.
   useEffect(() => {
+    if (!isOnline) return;
     const plan = getIdlePrefetchPlan(getNavigatorConnection());
     if (plan.routeCount === 0) return;
 
@@ -114,7 +130,10 @@ export function Sidebar({
     };
 
     const win = window as Window & {
-      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      requestIdleCallback?: (
+        cb: () => void,
+        opts?: { timeout: number }
+      ) => number;
       cancelIdleCallback?: (id: number) => void;
     };
 
@@ -136,7 +155,7 @@ export function Sidebar({
       }
       staggerTimers.forEach((id) => window.clearTimeout(id));
     };
-  }, [articles, prefetchArticle]);
+  }, [articles, isOnline, prefetchArticle]);
 
   return (
     <aside
@@ -145,7 +164,7 @@ export function Sidebar({
         className
       )}
     >
-      <div className="sticky top-0 z-20 flex min-h-[calc(3.5rem+env(safe-area-inset-top,0px))] items-center px-8 pt-[env(safe-area-inset-top,0px)] border-b bg-background shrink-0">
+      <div className="sticky top-0 z-20 flex min-h-[calc(3.5rem+env(safe-area-inset-top,0px))] items-center justify-between gap-2 px-8 pt-[env(safe-area-inset-top,0px)] border-b bg-background shrink-0">
         <Link
           href="/"
           onNavigate={onResetPending}
@@ -153,6 +172,11 @@ export function Sidebar({
         >
           <Wordmark>{APP_NAME}</Wordmark>
         </Link>
+        {!isOnline ? (
+          <Meta role="status" aria-live="polite" className="shrink-0">
+            Offline
+          </Meta>
+        ) : null}
       </div>
       <ul
         className="flex-1 md:min-h-0 md:overflow-y-auto overflow-x-clip md:overflow-x-hidden md:overscroll-y-contain flex flex-col gap-1 p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] list-none m-0
@@ -167,54 +191,32 @@ export function Sidebar({
         {articles.map((article) => {
           const href = articlePath(article.id);
           const isPending = pendingArticleId === article.id;
+          const isOfflineNotice = offlineNoticeArticleId === article.id;
           const isSelected =
-            isPending || (pendingArticleId === null && pathname === href);
+            isPending ||
+            isOfflineNotice ||
+            (pendingArticleId === null &&
+              offlineNoticeArticleId === null &&
+              pathname === href);
           const isRead = isLocallyRead(article.id);
-          const TitleComponent = isSelected
-            ? ListItemTitleSelected
-            : ListItemTitle;
-          const byline = article.publicationName || article.authorName;
+          const isSaved = isLocallySaved(article.id);
+          const isOfflineUnavailable =
+            !isOnline && pathname !== href && !isArticleCached(article.id);
 
           return (
-            <li
+            <SidebarSwipeRow
               key={article.id}
-              data-article-id={article.id}
-              className="m-0 p-0 scroll-my-3 [content-visibility:auto] [contain-intrinsic-size:auto_68px]"
-            >
-              <Link
-                href={href}
-                prefetch={false}
-                aria-current={isSelected ? "page" : undefined}
-                onMouseEnter={() => prefetchOnIntent(href, article.thumbnailUrl)}
-                onFocus={() => prefetchOnIntent(href, article.thumbnailUrl)}
-                onPointerDown={() => prefetchOnIntent(href, article.thumbnailUrl)}
-                onTouchStart={() => prefetchOnIntent(href, article.thumbnailUrl)}
-                onNavigate={() => onSelectArticle?.(article)}
-                className={`block mx-2 rounded-lg px-4 py-3 transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.985] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground ${
-                  isSelected
-                    ? "bg-muted/60 shadow-elevated"
-                    : "hover:bg-muted/40 hover:shadow-elevated"
-                }`}
-              >
-                <TitleComponent
-                  isRead={isRead}
-                  className="block line-clamp-2 mb-2.5 transition-colors duration-200"
-                >
-                  {article.title}
-                </TitleComponent>
-                <Meta className="flex min-w-0 items-center gap-1.5">
-                  {byline ? <span className="truncate min-w-0">{byline}</span> : null}
-                  {byline && article.readingTimeMinutes != null ? (
-                    <span className="shrink-0">&middot;</span>
-                  ) : null}
-                  {article.readingTimeMinutes != null ? (
-                    <span className="shrink-0">
-                      {article.readingTimeMinutes} min
-                    </span>
-                  ) : null}
-                </Meta>
-              </Link>
-            </li>
+              article={article}
+              isSelected={isSelected}
+              isRead={isRead}
+              isSaved={isSaved}
+              isOfflineUnavailable={isOfflineUnavailable}
+              onPrefetchIntent={prefetchOnIntent}
+              onSelectArticle={onSelectArticle}
+              onOfflineUnavailableSelect={onOfflineUnavailableSelect}
+              onToggleRead={toggleReadLocally}
+              onToggleSaved={handleToggleSaved}
+            />
           );
         })}
       </ul>

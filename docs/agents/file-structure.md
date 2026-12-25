@@ -39,9 +39,13 @@ medium-reader/
 │   ├── check-env.ps1             # Pre-flight toolchain & .env check
 │   ├── fetch-fixture.ts          # Helper to capture an HTML test fixture
 │   └── verify.ps1                # Full verification gate (lint, typecheck, test, hygiene)
+├── public/
+│   ├── icons/                    # PWA app icons
+│   └── sw.js                     # Offline reading Service Worker (HTML/RSC/static/image caching)
 ├── src/
 │   ├── app/                      # Next.js App Router routes ONLY (no business logic)
 │   │   ├── (reader)/             # Master-detail reader shell (/ and /read/[id])
+│   │   ├── offline/              # Offline fallback route (/offline)
 │   │   ├── style-guide/          # Typography & token verification route (/style-guide)
 │   │   ├── globals.css           # Tailwind v4 tokens, prefers-color-scheme, .article-prose
 │   │   ├── icon.svg              # Daybreak tab icon (only graphic in the app)

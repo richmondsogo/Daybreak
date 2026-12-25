@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { Search } from "lucide-react";
 import type { SidebarArticle } from "@/db/articles";
 import { Input } from "@/components/ui/input";
 import {
@@ -15,7 +16,8 @@ const MAX_VISIBLE_RESULTS = 12;
 export function filterQuickJumpArticles(
   articles: SidebarArticle[],
   query: string,
-  limit = MAX_VISIBLE_RESULTS
+  limit = MAX_VISIBLE_RESULTS,
+  isLocallySaved?: (id: number) => boolean
 ): SidebarArticle[] {
   const tokens = query
     .trim()
@@ -33,6 +35,7 @@ export function filterQuickJumpArticles(
       article.title ?? "",
       article.publicationName ?? "",
       article.authorName ?? "",
+      isLocallySaved?.(article.id) ? "saved" : "",
     ]
       .join(" ")
       .toLowerCase();
@@ -49,6 +52,9 @@ export interface QuickJumpDialogProps {
   open: boolean;
   articles: SidebarArticle[];
   isLocallyRead: (id: number) => boolean;
+  isLocallySaved?: (id: number) => boolean;
+  isOnline?: boolean;
+  isArticleCached?: (id: number) => boolean;
   onSelect: (article: SidebarArticle) => void;
   onClose: () => void;
 }
@@ -57,6 +63,9 @@ export function QuickJumpDialog({
   open,
   articles,
   isLocallyRead,
+  isLocallySaved,
+  isOnline = true,
+  isArticleCached,
   onSelect,
   onClose,
 }: QuickJumpDialogProps) {
@@ -68,6 +77,9 @@ export function QuickJumpDialog({
     <QuickJumpModal
       articles={articles}
       isLocallyRead={isLocallyRead}
+      isLocallySaved={isLocallySaved}
+      isOnline={isOnline}
+      isArticleCached={isArticleCached}
       onSelect={onSelect}
       onClose={onClose}
     />
@@ -77,6 +89,9 @@ export function QuickJumpDialog({
 function QuickJumpModal({
   articles,
   isLocallyRead,
+  isLocallySaved,
+  isOnline = true,
+  isArticleCached,
   onSelect,
   onClose,
 }: Omit<QuickJumpDialogProps, "open">) {
@@ -87,8 +102,14 @@ function QuickJumpModal({
   const previousFocusRef = React.useRef<HTMLElement | null>(null);
 
   const results = React.useMemo(
-    () => filterQuickJumpArticles(articles, query),
-    [articles, query]
+    () =>
+      filterQuickJumpArticles(
+        articles,
+        query,
+        MAX_VISIBLE_RESULTS,
+        isLocallySaved
+      ),
+    [articles, query, isLocallySaved]
   );
 
   const clampedIndex =
@@ -144,7 +165,9 @@ function QuickJumpModal({
     ) {
       event.preventDefault();
       if (results.length > 0) {
-        setSelectedIndex((prev) => (prev - 1 + results.length) % results.length);
+        setSelectedIndex(
+          (prev) => (prev - 1 + results.length) % results.length
+        );
       }
       return;
     }
@@ -170,28 +193,35 @@ function QuickJumpModal({
         }
       }}
       onKeyDown={handleKeyDown}
-      className="fixed inset-0 z-50 flex items-start justify-center bg-background/70 px-4 pt-20 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-background/75 px-4 pt-16 sm:pt-[14vh] backdrop-blur-sm"
     >
-      <div className="w-full max-w-lg overflow-hidden rounded-lg border border-border/50 bg-background shadow-elevated">
-        <Input
-          ref={inputRef}
-          type="text"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setSelectedIndex(0);
-          }}
-          placeholder="Jump to article…"
-          aria-label="Filter articles"
-          autoComplete="off"
-          spellCheck={false}
-          className="h-12 rounded-none border-0 border-b border-border/50 bg-transparent px-4 shadow-none focus-visible:border-border/50 focus-visible:ring-0 dark:bg-transparent"
-        />
+      <div className="w-full max-w-[580px] overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-[0_20px_50px_-12px_rgba(0,0,0,0.18)] dark:shadow-[0_24px_64px_-12px_rgba(0,0,0,0.72)]">
+        <div className="flex h-14 items-center gap-3 border-b border-border/60 px-5">
+          <Search
+            className="h-4 w-4 shrink-0 text-muted-foreground"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+          <Input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setSelectedIndex(0);
+            }}
+            placeholder="Search articles…"
+            aria-label="Filter articles"
+            autoComplete="off"
+            spellCheck={false}
+            className="h-full border-0 bg-transparent px-0 shadow-none focus-visible:border-0 focus-visible:ring-0 dark:bg-transparent"
+          />
+        </div>
 
         <ul
           ref={listRef}
           role="listbox"
-          className="max-h-96 overflow-y-auto overscroll-y-contain p-1.5 list-none m-0 space-y-0.5
+          className="max-h-[min(62vh,464px)] overflow-y-auto overscroll-y-contain p-2 list-none m-0 space-y-1
             [scrollbar-width:thin] [scrollbar-color:transparent_transparent]
             hover:[scrollbar-color:var(--border)_transparent]
             [&::-webkit-scrollbar]:w-1.5
@@ -201,13 +231,16 @@ function QuickJumpModal({
             [&::-webkit-scrollbar-track]:bg-transparent"
         >
           {results.length === 0 ? (
-            <li className="px-3 py-6 text-center">
-              <Meta as="span">No matching articles</Meta>
+            <li className="px-4 py-12 text-center">
+              <Meta as="p">No matching articles</Meta>
             </li>
           ) : (
             results.map((article, index) => {
               const isSelected = index === clampedIndex;
               const isRead = isLocallyRead(article.id);
+              const isSaved = isLocallySaved?.(article.id) ?? false;
+              const isOfflineUnavailable =
+                !isOnline && !(isArticleCached?.(article.id) ?? false);
               const TitleComponent = isSelected
                 ? ListItemTitleSelected
                 : ListItemTitle;
@@ -219,7 +252,7 @@ function QuickJumpModal({
                   data-result-index={index}
                   role="option"
                   aria-selected={isSelected}
-                  className="m-0 p-0"
+                  className="m-0 p-0 scroll-my-2"
                 >
                   <button
                     type="button"
@@ -229,15 +262,16 @@ function QuickJumpModal({
                       onClose();
                     }}
                     className={cn(
-                      "block w-full cursor-pointer rounded-lg px-3 py-2.5 text-left transition-colors duration-120 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "block w-full cursor-pointer rounded-lg px-3 py-3 text-left transition-[background-color,color,box-shadow] duration-120 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       isSelected
-                        ? "bg-muted/60 shadow-elevated"
-                        : "hover:bg-muted/40 hover:shadow-elevated"
+                        ? "bg-muted/80 shadow-elevated"
+                        : "hover:bg-muted/50",
+                      isOfflineUnavailable && !isSelected && "opacity-50"
                     )}
                   >
                     <TitleComponent
-                      isRead={isRead}
-                      className="block line-clamp-1 mb-1"
+                      isRead={isSelected ? false : isRead}
+                      className="block line-clamp-1 mb-1.5"
                     >
                       {article.title}
                     </TitleComponent>
@@ -252,6 +286,14 @@ function QuickJumpModal({
                         <span className="shrink-0">
                           {article.readingTimeMinutes} min
                         </span>
+                      ) : null}
+                      {isSaved ? (
+                        <>
+                          {(byline || article.readingTimeMinutes != null) && (
+                            <span className="shrink-0">&middot;</span>
+                          )}
+                          <span className="shrink-0 text-foreground">Saved</span>
+                        </>
                       ) : null}
                     </Meta>
                   </button>

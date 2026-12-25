@@ -20,8 +20,8 @@
   - `processed_emails`: Tracks processed IMAP `message_id`s so digest runs are idempotent.
 - **Boundary**: Only `src/db/*.ts` imports `@libsql/client` or `drizzle-orm` directly. `listArticles(db, { limit })` bounds sidebar queries to `DEFAULT_SIDEBAR_ARTICLE_LIMIT` (`500`).
 
-### 3. Reader Web UI (`src/app/`, `src/components/`)
-- **Architecture**: Next.js App Router deployed on Vercel with Server Components for read-only database queries and strictly browser-local read state (`localStorage` via `ReadStateProvider`) so multi-visitor browsers never mutate shared state.
+### 3. Reader Web UI (`src/app/`, `src/components/`, `public/sw.js`)
+- **Architecture**: Next.js App Router deployed on Vercel with Server Components for read-only database queries, strictly browser-local read/saved state (`localStorage` via `ReadStateProvider` & `SavedStateProvider`), touch swipe actions (`SidebarSwipeRow`), and a production Service Worker (`public/sw.js`, `/offline`) for offline reading.
 - **Environment Boundary**: Web routes (`src/app/`, `src/components/`) never import `src/lib/ingest-env.ts` (enforced by ESLint). They read only `DATABASE_PATH`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, and `LOG_LEVEL` from `src/lib/env.ts`.
 - **Design System**: Strict typography gate (`src/components/ui/typography.tsx`), `IBM Plex Sans` + `Geist Mono` (`<Wordmark>` and code blocks), OS-driven `prefers-color-scheme`, viewport-locked master-detail layout (`ReaderShell`), and zero pagination/filter buttons.
 

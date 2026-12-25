@@ -311,7 +311,7 @@ export function PwaInstallPrompt({ className }: PwaInstallPromptProps) {
             {mode === "native" ? (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Meta as="p" className="min-w-0">
-                  Read full-screen, no browser bars.
+                  Read full-screen, even offline.
                 </Meta>
                 <button
                   type="button"

@@ -108,6 +108,7 @@ The reader runs on the Next.js App Router without intermediate API endpoints (se
 - **Route Structure**:
   - `/`: Main two-pane layout showing the article sidebar and reading pane.
   - `/read/[id]`: Article reading view. Article URLs are generated using the `articlePath()` helper from `src/lib/routes.ts`.
+  - `/offline`: Static offline fallback page served by `public/sw.js` when hard-loading an uncached route offline.
   - `/style-guide`: Design token typography reference for development.
 - **Dynamic Rendering**: Reader routes enforce `export const dynamic = "force-dynamic"` (see ADR 0010). Server Components query SQLite directly on each request. Newly ingested articles and read-state mutations appear immediately in the sidebar without rebuilding the application.
 - **Branding and Typography**: The application brand name is `Daybreak` from `src/lib/brand.ts`. All textual styling uses centralized semantic components from `src/components/ui/typography.tsx`.
