@@ -18,7 +18,7 @@ export async function fetchArticleHtml(
 
   const attempt = async (targetUrl: string, via: "direct" | "freedium-mirror" | "freedium") => {
     try {
-      const { html, httpStatus } = await deps.httpFetch(targetUrl);
+      const { html, httpStatus, finalUrl } = await deps.httpFetch(targetUrl);
 
       if (httpStatus < 200 || httpStatus >= 300) {
         allAttempts.push({
@@ -41,7 +41,12 @@ export async function fetchArticleHtml(
       }
 
       const completeness = assessCompleteness(html);
-      const result: FetchAttemptResult = { html, via, httpStatus };
+      const result: FetchAttemptResult = {
+        html,
+        via,
+        httpStatus,
+        ...(via === "direct" && finalUrl ? { finalUrl } : {}),
+      };
 
       if (completeness === "complete") {
         allAttempts.push({ via, outcome: "complete", httpStatus });

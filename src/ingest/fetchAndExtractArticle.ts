@@ -33,7 +33,7 @@ export async function fetchAndExtractArticle(
 
   const completeness = assessCompleteness(result.html);
   const fetchStatus = completeness === "complete" ? "ok" : "partial";
-  const extracted = extractArticleContent(result.html, url);
+  const extracted = extractArticleContent(result.html, result.finalUrl || url);
 
   const titleForCleaning = extracted.title || fallback.title || "";
   const cleanedMarkdown = cleanArticleMarkdown(extracted.contentMarkdown, titleForCleaning);

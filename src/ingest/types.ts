@@ -43,6 +43,7 @@ export type FetchAttemptResult = {
   html: string;
   via: "direct" | "freedium-mirror" | "freedium";
   httpStatus: number;
+  finalUrl?: string;
 };
 
 export type Completeness = "complete" | "locked";

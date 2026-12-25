@@ -9,8 +9,10 @@ export const typographyVariants = cva(
       variant: {
         "article-title": "text-[32px] md:text-[40px] leading-[1.2] font-semibold tracking-tight",
         "article-subtitle": "font-sans text-[18px] md:text-[20px] leading-[1.4] text-muted-foreground font-normal",
-        "article-heading-2": "text-[24px] font-semibold mt-12 mb-4 leading-tight",
-        "article-heading-3": "text-[20px] font-semibold mt-8 mb-3 leading-snug",
+        "article-heading-1": "text-[26px] md:text-[28px] font-semibold tracking-tight mt-14 mb-4 leading-[1.25] first:mt-0 [&_strong]:font-semibold",
+        "article-heading-2": "text-[22px] md:text-[24px] font-semibold tracking-tight mt-12 mb-4 leading-tight first:mt-0 [&_strong]:font-semibold",
+        "article-heading-3": "text-[20px] font-semibold mt-8 mb-3 leading-snug first:mt-0 [&_strong]:font-semibold",
+        "article-heading-4": "text-[19px] font-semibold mt-6 mb-2.5 leading-snug first:mt-0 [&_strong]:font-semibold",
         "article-body": "text-[19px] leading-[1.7] [&_p]:mb-6",
         "list-item-title": "font-sans text-[16px] leading-[24px] font-medium",
         "list-item-title-selected": "font-sans text-[16px] leading-[24px] font-semibold",
@@ -35,12 +37,20 @@ export function ArticleSubtitle({ className, as: Component = "p", ...props }: Re
   return <Component className={cn(typographyVariants({ variant: "article-subtitle" }), className)} {...props} />
 }
 
+export function ArticleHeading1({ className, as: Component = "h2", ...props }: React.HTMLAttributes<HTMLElement> & { as?: React.ElementType }) {
+  return <Component className={cn(typographyVariants({ variant: "article-heading-1" }), className)} {...props} />
+}
+
 export function ArticleHeading2({ className, as: Component = "h2", ...props }: React.HTMLAttributes<HTMLElement> & { as?: React.ElementType }) {
   return <Component className={cn(typographyVariants({ variant: "article-heading-2" }), className)} {...props} />
 }
 
 export function ArticleHeading3({ className, as: Component = "h3", ...props }: React.HTMLAttributes<HTMLElement> & { as?: React.ElementType }) {
   return <Component className={cn(typographyVariants({ variant: "article-heading-3" }), className)} {...props} />
+}
+
+export function ArticleHeading4({ className, as: Component = "h4", ...props }: React.HTMLAttributes<HTMLElement> & { as?: React.ElementType }) {
+  return <Component className={cn(typographyVariants({ variant: "article-heading-4" }), className)} {...props} />
 }
 
 export function ArticleBody({ className, as: Component = "p", ...props }: React.HTMLAttributes<HTMLElement> & { as?: React.ElementType }) {

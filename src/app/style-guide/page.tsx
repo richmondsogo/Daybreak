@@ -4,8 +4,10 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   ArticleTitle,
   ArticleSubtitle,
+  ArticleHeading1,
   ArticleHeading2,
   ArticleHeading3,
+  ArticleHeading4,
   ArticleBody,
   ArticleBlockquote,
   ListItemTitle,
@@ -35,8 +37,10 @@ export default function StyleGuidePage() {
           <ArticleSubtitle>
             All text elements route through semantic typography components using IBM Plex Sans and Geist Mono.
           </ArticleSubtitle>
+          <ArticleHeading1>Major Section Heading (H1)</ArticleHeading1>
           <ArticleHeading2>Subheading Example (H2)</ArticleHeading2>
           <ArticleHeading3>Section Title (H3)</ArticleHeading3>
+          <ArticleHeading4>Subsection Title (H4)</ArticleHeading4>
           <ArticleBody>
             This is a paragraph rendered in IBM Plex Sans. It demonstrates the reading experience for the main article content. The design uses Tailwind CSS theme tokens like{" "}
             <InlineCode>bg-background</InlineCode> and{" "}

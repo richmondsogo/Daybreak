@@ -2,6 +2,7 @@ export type HttpFetchResult = {
   html: string;
   httpStatus: number;
   contentType?: string;
+  finalUrl?: string;
 };
 
 export type HttpFetchFn = (url: string) => Promise<HttpFetchResult>;
@@ -27,6 +28,7 @@ export async function httpFetch(url: string): Promise<HttpFetchResult> {
       html,
       httpStatus: response.status,
       contentType: response.headers.get("content-type") ?? undefined,
+      finalUrl: response.url || undefined,
     };
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {

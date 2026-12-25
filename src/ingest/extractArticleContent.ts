@@ -1,9 +1,16 @@
 import { JSDOM } from "jsdom";
 import { Readability } from "@mozilla/readability";
 import TurndownService from "turndown";
+import {
+  countWordsWithoutVideoTokens,
+  hydrateVideoTokensInMarkdown,
+  normalizeDomVideos,
+} from "./normalizeDomVideos";
+
+export { normalizeDomVideos };
 
 function createBaseTurndownService(): TurndownService {
-  const turndownService = new TurndownService();
+  const turndownService = new TurndownService({ headingStyle: "atx" });
 
   turndownService.addRule("superscript", {
     filter: ["sup"],
@@ -323,6 +330,7 @@ export function normalizeDomMath(document: Document): void {
 function stripPageChrome(document: Document): void {
   // Remove site-wide navigation headers while preserving in-article title/hero headers.
   for (const header of Array.from(document.querySelectorAll("header"))) {
+    if (header.closest("article")) continue;
     const testId = (header.getAttribute("data-testid") ?? "").toLowerCase();
     const cls = (header.getAttribute("class") ?? "").toLowerCase();
     if (
@@ -399,6 +407,42 @@ function stripPageChrome(document: Document): void {
     const parentText = (parent.textContent ?? "").replace(/\s+/g, " ").trim();
     if (linkText && linkText === parentText && linkText.split(/\s+/).length <= 3) {
       tagLink.remove();
+    }
+  }
+
+  // LessWrong uses React Streaming SSR (`<div hidden id="S:...">` wrapping `#postBody`)
+  // and `.commentOnSelection`, which trip Readability's hidden / `unlikelyCandidates` filters.
+  const lwPostBody = document.querySelector("#postBody");
+  if (lwPostBody) {
+    let ancestor: Element | null = lwPostBody;
+    while (ancestor) {
+      if (
+        ancestor.hasAttribute("hidden") &&
+        /^S:\d+$/.test(ancestor.getAttribute("id") ?? "")
+      ) {
+        ancestor.removeAttribute("hidden");
+      }
+      ancestor = ancestor.parentElement;
+    }
+    for (const el of Array.from(document.querySelectorAll(".commentOnSelection"))) {
+      el.classList.remove("commentOnSelection");
+    }
+  }
+
+  // Some publishers (e.g. Ars Technica) split a single article across multiple
+  // `.post-content` wrapper blocks to inject full-bleed ads between them.
+  // Consolidate them inside the same `<article>` so Readability keeps all sections and videos.
+  for (const articleEl of Array.from(document.querySelectorAll("article"))) {
+    const contentChunks = Array.from(articleEl.querySelectorAll(".post-content"));
+    if (contentChunks.length > 1) {
+      const primary = contentChunks[0];
+      for (const extra of contentChunks.slice(1)) {
+        if (primary.contains(extra)) continue;
+        while (extra.firstChild) {
+          primary.appendChild(extra.firstChild);
+        }
+        extra.remove();
+      }
     }
   }
 
@@ -586,8 +630,9 @@ export function extractArticleContent(
   // 4. Decode MathJax CHTML and deduplicate KaTeX before Readability/Turndown
   normalizeDomMath(document);
 
-  // 5. Promote lazy / <picture> / srcset images and un-hide gallery photos before Readability runs
+  // 5. Promote lazy / <picture> / srcset images, normalize video embeds, and un-hide gallery photos before Readability runs
   normalizeDomImages(document, sourceUrl);
+  const videoMap = normalizeDomVideos(document, sourceUrl);
 
   // 6. Run Readability
   const reader = new Readability(document);
@@ -602,10 +647,13 @@ export function extractArticleContent(
 
   // 7. Convert to markdown
   const turndownService = createTurndownService();
-  const contentMarkdown = turndownService.turndown(article.content || "");
+  const contentMarkdown = hydrateVideoTokensInMarkdown(
+    turndownService.turndown(article.content || ""),
+    videoMap
+  );
 
   // 8. Word count (split by whitespace on plain text content)
-  const wordCount = (article.textContent || "").trim().split(/\s+/).filter(Boolean).length;
+  const wordCount = countWordsWithoutVideoTokens(article.textContent || "");
 
   return {
     title: article.title || undefined,
@@ -626,6 +674,9 @@ export function htmlFragmentToMarkdown(
   const dom = new JSDOM(`<body>${html}</body>`, { url: baseUrl });
   const document = dom.window.document;
 
+  // Extract allowlisted video embeds before stripping remaining untrusted iframes/scripts.
+  const videoMap = normalizeDomVideos(document, baseUrl);
+
   for (const el of document.querySelectorAll("script, style, iframe, noscript")) {
     el.remove();
   }
@@ -644,11 +695,11 @@ export function htmlFragmentToMarkdown(
   normalizeDomImages(document, baseUrl);
 
   const turndownService = createTurndownService();
-  const contentMarkdown = turndownService.turndown(document.body.innerHTML);
-  const wordCount = (document.body.textContent || "")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean).length;
+  const contentMarkdown = hydrateVideoTokensInMarkdown(
+    turndownService.turndown(document.body.innerHTML),
+    videoMap
+  );
+  const wordCount = countWordsWithoutVideoTokens(document.body.textContent || "");
 
   return { contentMarkdown, wordCount };
 }

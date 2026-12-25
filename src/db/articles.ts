@@ -200,6 +200,57 @@ export async function setArticleSubtitle(
     .get();
 }
 
+export async function updateArticleContent(
+  db: DbClient,
+  id: number,
+  data: {
+    contentMarkdown: string;
+    wordCount: number;
+    readingTimeMinutes: number;
+  }
+) {
+  return await db
+    .update(articles)
+    .set({
+      contentMarkdown: data.contentMarkdown,
+      wordCount: data.wordCount,
+      readingTimeMinutes: data.readingTimeMinutes,
+      updatedAt: new Date().toISOString(),
+    })
+    .where(eq(articles.id, id))
+    .returning()
+    .get();
+}
+
+export async function listRecentArticlesForBackfill(
+  db: DbClient,
+  options: { limit?: number; ids?: number[] } = {}
+) {
+  const baseQuery = db
+    .select({
+      id: articles.id,
+      url: articles.url,
+      title: articles.title,
+      publicationName: articles.publicationName,
+      contentMarkdown: articles.contentMarkdown,
+      wordCount: articles.wordCount,
+    })
+    .from(articles);
+
+  if (options.ids && options.ids.length > 0) {
+    return await baseQuery
+      .where(inArray(articles.id, options.ids))
+      .orderBy(desc(articles.ingestedAt))
+      .all();
+  }
+
+  return await baseQuery
+    .where(eq(articles.fetchStatus, "ok"))
+    .orderBy(desc(articles.ingestedAt))
+    .limit(options.limit ?? 150)
+    .all();
+}
+
 export async function listArticlesMissingSubtitle(db: DbClient) {
   return await db
     .select({

@@ -15,8 +15,10 @@ import { formatDigestPreviewDate } from "@/lib/newsletter";
 import {
   ArticleTitle,
   ArticleSubtitle,
+  ArticleHeading1,
   ArticleHeading2,
   ArticleHeading3,
+  ArticleHeading4,
   ArticleBody,
   ArticleBlockquote,
   Meta,
@@ -26,7 +28,9 @@ import {
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { remarkSubSup } from "@/lib/remarkSubSup";
+import { remarkVideoEmbeds } from "@/lib/remarkVideoEmbeds";
 import { ArticleImage } from "@/components/article-image";
+import { ArticleVideo, type ArticleVideoProps } from "@/components/article-video";
 import { cleanArticleMarkdown } from "@/lib/cleanArticleMarkdown";
 import { extractArticleImageUrls } from "@/lib/extractLeadImage";
 import { getDisplaySubtitle } from "@/lib/getDisplaySubtitle";
@@ -57,15 +61,31 @@ const getArticleForRequest = cache(async (id: number) => {
 
 const MARKDOWN_REMARK_PLUGINS: NonNullable<
   React.ComponentProps<typeof ReactMarkdown>["remarkPlugins"]
-> = [[remarkGfm, { singleTilde: false }], remarkSubSup];
+> = [[remarkGfm, { singleTilde: false }], remarkSubSup, remarkVideoEmbeds];
 
 const ARTICLE_COLOPHON = `${"┼──".repeat(48)}┼`;
 
-const MARKDOWN_COMPONENTS: Components = {
+type DaybreakMarkdownComponents = Components & {
+  "daybreak-video": React.ComponentType<ArticleVideoProps>;
+};
+
+const MARKDOWN_COMPONENTS: DaybreakMarkdownComponents = {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  h1: ({ node, ...props }) => <ArticleHeading1 {...props} />,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   h2: ({ node, ...props }) => <ArticleHeading2 {...props} />,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   h3: ({ node, ...props }) => <ArticleHeading3 {...props} />,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  h4: ({ node, ...props }) => <ArticleHeading4 {...props} />,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  h5: ({ node, ...props }) => (
+    <ArticleHeading4 as="h5" className="text-muted-foreground" {...props} />
+  ),
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  h6: ({ node, ...props }) => (
+    <ArticleHeading4 as="h6" className="text-muted-foreground" {...props} />
+  ),
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   blockquote: ({ node, ...props }) => <ArticleBlockquote {...props} />,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -78,6 +98,7 @@ const MARKDOWN_COMPONENTS: Components = {
       <table {...props} />
     </div>
   ),
+  "daybreak-video": (props) => <ArticleVideo {...props} />,
 };
 
 function ArticleNotFound() {
@@ -171,7 +192,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
   }
 
   let imageRenderIndex = 0;
-  const markdownComponents: Components = {
+  const markdownComponents: DaybreakMarkdownComponents = {
     ...MARKDOWN_COMPONENTS,
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     img: ({ node, src, ...props }) => {
@@ -229,7 +250,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
 
       <ArticleBody
         as="div"
-        className="text-foreground [overflow-wrap:anywhere]
+        className="article-prose text-foreground [overflow-wrap:anywhere]
                    [&_ul]:list-disc [&_ul]:pl-6 [&_ul_li]:my-2 [&_ul]:my-6
                    [&_ol]:list-decimal [&_ol]:pl-6 [&_ol_li]:my-2 [&_ol]:my-6
                    [&_a]:underline [&_a]:underline-offset-4 hover:[&_a]:text-muted-foreground [&_a]:break-words

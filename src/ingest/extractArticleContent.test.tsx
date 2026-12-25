@@ -325,4 +325,137 @@ describe("extractArticleContent", () => {
     expect(result.contentMarkdown).toContain("Fuel gain Q<sub>fuel</sub> is key.");
     expect(result.contentMarkdown).not.toContain("Q_{\\rm fuel}");
   });
+
+  it("extracts LessWrong YouTube embeds (youtube-nocookie, data-oembed-url, inline fallback, and React SSR hidden chunks)", () => {
+    const rssHtml = `
+      <h1>1. Introduction</h1>
+      <p>Here is the relevant excerpt with audio and captions:</p>
+      <div class="youtube-preview">
+        <iframe src="https://www.youtube-nocookie.com/embed/W4LvgKvMwTY" title="YouTube video" allowfullscreen></iframe>
+      </div>
+      <figure class="media">
+        <div data-oembed-url="https://www.youtube.com/watch?v=_ox1gNp-k6I">
+          <iframe src="https://www.youtube.com/embed/_ox1gNp-k6I" allow="autoplay"></iframe>
+        </div>
+      </figure>
+      <p><iframe src="https://www.youtube.com/embed/6VpX_WSRvJ4" title="YouTube video player"></iframe><i><a href="https://www.youtube.com/v/6VpX_WSRvJ4">youtube</a></i></p>
+      <iframe src="https://evil.example.com/tracker"></iframe>
+    `;
+
+    const rssResult = htmlFragmentToMarkdown(rssHtml, "https://www.lesswrong.com/posts/test");
+    expect(rssResult.contentMarkdown).toMatch(/^# 1\\?\. Introduction/m);
+    expect(rssResult.contentMarkdown).toContain(
+      '[Video](https://www.youtube.com/watch?v=W4LvgKvMwTY "daybreak-video")'
+    );
+    expect(rssResult.contentMarkdown).toContain(
+      '[Video](https://www.youtube.com/watch?v=_ox1gNp-k6I "daybreak-video")'
+    );
+    expect(rssResult.contentMarkdown).toContain(
+      '[Video](https://www.youtube.com/watch?v=6VpX_WSRvJ4 "daybreak-video")'
+    );
+    expect(rssResult.contentMarkdown).not.toContain("evil.example.com");
+    expect(rssResult.contentMarkdown).not.toMatch(/\[youtube\]/i);
+
+    const ssrHtml = `<!doctype html><html><body>
+      <div hidden id="S:2">
+        <div id="postBody" class="PostsPage-postBody">
+          <div class="PostsPage-postContent">
+            <div class="commentOnSelection">
+              <div id="postContent">
+                <h1>Setup</h1>
+                <p>Detailed essay body explaining how latent reasoning works across many steps of computation without generating intermediate tokens.</p>
+                <div class="youtube-preview">
+                  <iframe src="https://www.youtube-nocookie.com/embed/W4LvgKvMwTY" title="YouTube video"></iframe>
+                </div>
+                <p>Follow-up discussion explaining the experimental observations in full detail for readers.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </body></html>`;
+
+    const ssrResult = extractArticleContent(ssrHtml, "https://www.lesswrong.com/posts/test");
+    expect(ssrResult.contentMarkdown).toContain("# Setup");
+    expect(ssrResult.contentMarkdown).toContain(
+      '[Video](https://www.youtube.com/watch?v=W4LvgKvMwTY "daybreak-video")'
+    );
+  });
+
+  it("extracts Ars Technica multi-section videos, Kottke Shorts/Vimeo/lite-youtube, native <video>, hero header videos, and Embedly wrappers", () => {
+    const arsHtml = `<!doctype html><html><body>
+      <article class="double-column">
+        <div class="my-2.5"><div class="post-content">
+          <p>Opening section introducing wild animal behaviors documented across five continents by filmmakers using underwater drones and macro cameras.</p>
+          <figure class="ars-video">
+            <div><div class="relative"><iframe src="https://www.youtube.com/embed/AiCSR-BFpL4?start=0&amp;wmode=transparent"></iframe></div></div>
+          </figure>
+        </div></div>
+        <div class="ad-slot"><iframe id="google_ads_iframe_1" src="https://ads.example.com/frame"></iframe></div>
+        <div class="mt-2.5"><div class="post-content">
+          <p>Second section showcasing a spider clip below with rich natural history commentary from the narrator and scientists.</p>
+          <div class="ars-wp-video-wrapper">
+            <video width="1920" height="1040" controls><source type="video/mp4" src="https://cdn.arstechnica.net/clip.mp4?_=1" />Credit: NatGeo</video>
+          </div>
+          <p>Closing thoughts wrapping up why these unusual survival strategies evolved in extreme environments.</p>
+        </div></div>
+      </article>
+    </body></html>`;
+
+    const arsResult = extractArticleContent(arsHtml, "https://arstechnica.com/science/oddballs");
+    expect(arsResult.contentMarkdown).toContain(
+      '[Video](https://www.youtube.com/watch?v=AiCSR-BFpL4 "daybreak-video")'
+    );
+    expect(arsResult.contentMarkdown).toContain(
+      '[Video](https://cdn.arstechnica.net/clip.mp4?_=1 "daybreak-video type=native ratio=1920/1040")'
+    );
+    expect(arsResult.contentMarkdown).not.toContain("ads.example.com");
+
+    const kottkeRss = `
+      <p>Two great embeds:</p>
+      <iframe data-short="1" src="https://www.youtube.com/embed/fiAmFrRsh0k" title="YouTube video"></iframe>
+      <iframe src="https://player.vimeo.com/video/1255372346" title="Vimeo video"></iframe>
+      <lite-youtube videoid="J7-0pas72KI"></lite-youtube>
+    `;
+    const kottkeResult = htmlFragmentToMarkdown(kottkeRss, "https://kottke.org/26/12/test");
+    expect(kottkeResult.contentMarkdown).toContain(
+      '[Video](https://www.youtube.com/shorts/fiAmFrRsh0k "daybreak-video aspect=portrait")'
+    );
+    expect(kottkeResult.contentMarkdown).toContain(
+      '[Video](https://vimeo.com/1255372346 "daybreak-video")'
+    );
+    expect(kottkeResult.contentMarkdown).toContain(
+      '[Video](https://www.youtube.com/watch?v=J7-0pas72KI "daybreak-video")'
+    );
+
+    const heroVideoHtml = `<!doctype html><html><body>
+      <article>
+        <header>
+          <nav><a href="/">Home</a></nav>
+          <h1>Santa departs Arctic village</h1>
+          <div class="hero-media">
+            <video src="demo.mp4?v=1" poster="/poster.jpg" controls></video>
+          </div>
+        </header>
+        <div class="body">
+          <p>Santa Claus set off from his Arctic village in Finland cheered on by crowds as elves and snowmen celebrated the annual departure.</p>
+          <p>The ceremony featured music, dancing, real reindeer, and a global livestream watched by families around the world.</p>
+        </div>
+      </article>
+    </body></html>`;
+
+    const heroResult = extractArticleContent(heroVideoHtml, "https://example.com/news/santa");
+    expect(heroResult.contentMarkdown).toContain(
+      '[Video](https://example.com/news/demo.mp4?v=1 "daybreak-video type=native poster=https%3A%2F%2Fexample.com%2Fposter.jpg")'
+    );
+
+    const embedlyHtml = `
+      <p>Medium embedded talk:</p>
+      <iframe src="https://cdn.embedly.com/widgets/media.html?src=https%3A%2F%2Fwww.youtube.com%2Fembed%2FDthQWtf3oBM" title="Instant Emacs Demo"></iframe>
+    `;
+    const embedlyResult = htmlFragmentToMarkdown(embedlyHtml, "https://medium.com/@author/post");
+    expect(embedlyResult.contentMarkdown).toContain(
+      '[Instant Emacs Demo](https://www.youtube.com/watch?v=DthQWtf3oBM "daybreak-video")'
+    );
+  });
 });
