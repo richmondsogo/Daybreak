@@ -179,17 +179,46 @@ describe("SidebarSwipeRow", () => {
 
     const rowSurface = container.querySelector<HTMLDivElement>("li > div")!;
 
-    // Full left swipe (~210px past lock) commits immediately on release
-    await act(async () => {
-      rowSurface.dispatchEvent(createTouchEvent("touchstart", 300, 100));
-      rowSurface.dispatchEvent(createTouchEvent("touchmove", 282, 101));
-      rowSurface.dispatchEvent(createTouchEvent("touchmove", 60, 102));
-      rowSurface.dispatchEvent(createTouchEvent("touchend", 60, 102));
-    });
+    // Full left swipe (~210px past lock) flips tray to high-contrast inverted state and commits on release
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        rowSurface.dispatchEvent(createTouchEvent("touchstart", 300, 100));
+        rowSurface.dispatchEvent(createTouchEvent("touchmove", 282, 101));
+        rowSurface.dispatchEvent(createTouchEvent("touchmove", 60, 102));
+      });
 
-    expect(onToggleSaved).toHaveBeenCalledTimes(1);
-    expect(onToggleSaved).toHaveBeenCalledWith(101);
-    expect(onToggleRead).not.toHaveBeenCalled();
+      const rightTray = container.querySelector<HTMLDivElement>(
+        'li > div > div:nth-child(2)'
+      )!;
+      expect(rightTray.getAttribute("data-full-armed")).toBe("true");
+      expect(rightTray.getAttribute("data-inverted")).toBe("true");
+      expect(rightTray.className).toContain("bg-foreground");
+      expect(rightTray.className).toContain("text-background");
+
+      await act(async () => {
+        rowSurface.dispatchEvent(createTouchEvent("touchend", 60, 102));
+      });
+
+      expect(onToggleSaved).toHaveBeenCalledTimes(1);
+      expect(onToggleSaved).toHaveBeenCalledWith(101);
+      expect(onToggleRead).not.toHaveBeenCalled();
+
+      // Holds brief inverted confirmation beat, then closes cleanly
+      const saveBtn = container.querySelector<HTMLButtonElement>(
+        'button[data-swipe-action="save"]'
+      )!;
+      expect(saveBtn.getAttribute("data-confirmed")).toBe("true");
+
+      await act(async () => {
+        vi.advanceTimersByTime(600);
+      });
+      expect(
+        container.querySelector("li")?.getAttribute("data-open-side")
+      ).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
 
     await act(async () => {
       root.render(
