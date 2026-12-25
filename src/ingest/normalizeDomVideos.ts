@@ -342,10 +342,17 @@ function collectPrecedingExternalVideoUrls(
   let sibling = wrapper.previousElementSibling;
   const collected: string[] = [];
   const seen = new Set<string>();
+  let sawVideoContext = !requireVideoKeyword;
 
   for (let steps = 0; steps < 2 && sibling; steps++) {
     const text = (sibling.textContent ?? "").replace(/\s+/g, " ").trim();
     const mentionsVideo = /\bvideo\b/i.test(text);
+    if (requireVideoKeyword && steps === 0 && !mentionsVideo) {
+      // For empty widgets, only an immediately preceding paragraph mentioning "video"
+      // qualifies — never bleed across a previous figure's caption into a non-video widget.
+      return [];
+    }
+    if (mentionsVideo) sawVideoContext = true;
     if (!requireVideoKeyword || mentionsVideo) {
       for (const url of extractExternalUrlsFromElement(sibling, sourceUrl)) {
         if (!seen.has(url)) {
@@ -356,6 +363,29 @@ function collectPrecedingExternalVideoUrls(
     }
     if (collected.length > 0) break;
     sibling = sibling.previousElementSibling;
+  }
+
+  // Fallback for crossposted essays (e.g. LessWrong) where the canonical external source link
+  // appears at the top of the post rather than immediately above the video widget.
+  if (collected.length === 0 && sawVideoContext) {
+    const postRoot =
+      widgetEl.closest("#postBody, article, main") ??
+      widgetEl.ownerDocument?.body;
+    if (postRoot) {
+      const openingParagraphs = Array.from(postRoot.querySelectorAll("p")).slice(
+        0,
+        2
+      );
+      for (const p of openingParagraphs) {
+        for (const url of extractExternalUrlsFromElement(p, sourceUrl)) {
+          if (!seen.has(url)) {
+            seen.add(url);
+            collected.push(url);
+          }
+        }
+        if (collected.length > 0) break;
+      }
+    }
   }
 
   return collected;
@@ -438,23 +468,54 @@ export function normalizeDomVideos(
     }
   }
 
-  // 1b. Lazy YouTube facades (Future PLC: TechRadar, Tom's Hardware, PC Gamer, Space.com, etc.)
+  // 1b. Lazy YouTube facades (Future PLC: TechRadar/Tom's Hardware, WP-Rocket/Lyte, Substack)
   for (const facade of Array.from(
-    document.querySelectorAll("[data-yt-video-token]")
+    document.querySelectorAll(
+      "[data-yt-video-token], [data-youtube-id], .rll-youtube-player[data-id], .yt-lite[data-id], .youtube-wrap[data-attrs]"
+    )
   )) {
     if (!facade.isConnected) continue;
-    const videoId = facade.getAttribute("data-yt-video-token")?.trim();
+    let videoId =
+      facade.getAttribute("data-yt-video-token")?.trim() ||
+      facade.getAttribute("data-youtube-id")?.trim() ||
+      facade.getAttribute("data-id")?.trim() ||
+      "";
+    let startSeconds: number | undefined;
+
+    if (!videoId && facade.hasAttribute("data-attrs")) {
+      try {
+        const attrs = JSON.parse(facade.getAttribute("data-attrs") ?? "{}") as {
+          videoId?: unknown;
+          startTime?: unknown;
+        };
+        if (typeof attrs.videoId === "string") {
+          videoId = attrs.videoId.trim();
+        }
+        if (typeof attrs.startTime === "number" && attrs.startTime > 0) {
+          startSeconds = Math.floor(attrs.startTime);
+        }
+      } catch {
+        // Ignore malformed JSON data-attrs
+      }
+    }
+
     if (!videoId) continue;
-    const rawTitle = (facade.getAttribute("title") ?? "")
+    const rawTitle = (
+      facade.getAttribute("title") ||
+      facade.getAttribute("data-alt") ||
+      ""
+    )
       .replace(/\s*[-–—|]\s*YouTube\s*$/i, "")
       .trim();
     const embed = resolveYouTubeEmbed(videoId, {
+      startSeconds,
       portrait: isPortraitElementHint(facade),
       title: rawTitle || undefined,
     });
     if (embed) {
       const outerFacade =
-        facade.closest(".youtube-facade, .youtube-video") ?? facade;
+        facade.closest(".youtube-facade, .youtube-video, .youtube-wrap") ??
+        facade;
       replaceMediaElementWithPlaceholder(document, outerFacade, embed, videoMap);
     }
   }
