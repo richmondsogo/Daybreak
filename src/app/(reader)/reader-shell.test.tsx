@@ -67,6 +67,10 @@ import {
   markArticleReadInBrowser,
   resetBrowserReadStateForTests,
 } from "./read-state-context";
+import {
+  getSavedArticleIdsSnapshot,
+  resetBrowserSavedStateForTests,
+} from "./saved-state-context";
 
 // @ts-expect-error test environment global
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -106,6 +110,8 @@ describe("ReaderShell pending navigation lifecycle", () => {
     routerReplace.mockReset();
     routerPrefetch.mockReset();
     window.localStorage.clear();
+    resetBrowserReadStateForTests();
+    resetBrowserSavedStateForTests();
     window.scrollTo = vi.fn();
     Element.prototype.scrollTo = vi.fn();
     container = document.createElement("div");
@@ -521,5 +527,95 @@ describe("ReaderShell pending navigation lifecycle", () => {
         .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
     expect(container.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("supports keyboard `s` save toggle and Quick Jump filtering for saved articles", async () => {
+    await renderAt("/read/1", "Article 1 Body");
+    expect(getSavedArticleIdsSnapshot().has(1)).toBe(false);
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "s", bubbles: true }));
+    });
+    expect(getSavedArticleIdsSnapshot().has(1)).toBe(true);
+    expect(
+      container.querySelector('aside li[data-article-id="1"]')?.textContent
+    ).toContain("Saved");
+
+    // Typing "saved" in Quick Jump surfaces only saved articles
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true }));
+    });
+    const dialog = container.querySelector('[role="dialog"]')!;
+    const searchInput = dialog.querySelector("input") as HTMLInputElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )!.set!;
+      setter.call(searchInput, "saved");
+      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+      searchInput.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const options = dialog.querySelectorAll('[role="option"]');
+    expect(options).toHaveLength(1);
+    expect(options[0].textContent).toContain("First Article Title");
+  });
+
+  it("shows quiet Offline header status and inline OfflineArticleNotice for uncached articles when offline", async () => {
+    const originalOnLine = Object.getOwnPropertyDescriptor(
+      window.navigator,
+      "onLine"
+    );
+
+    try {
+      await renderAt("/", "Homescreen");
+      expect(container.querySelector('aside [role="status"]')).toBeNull();
+
+      Object.defineProperty(window.navigator, "onLine", {
+        configurable: true,
+        value: false,
+      });
+      await act(async () => {
+        window.dispatchEvent(new Event("offline"));
+      });
+
+      expect(
+        container.querySelector('aside [role="status"]')?.textContent?.trim()
+      ).toBe("Offline");
+
+      const firstLink = container.querySelector<HTMLAnchorElement>(
+        'aside li[data-article-id="1"] a'
+      )!;
+      await act(async () => {
+        firstLink.click();
+      });
+
+      expect(container.querySelector("main")?.textContent).toContain(
+        "Available when you're back online."
+      );
+      expect(container.querySelector('main [aria-busy="true"]')).toBeNull();
+
+      // Going back online clears the offline notice and header indicator
+      Object.defineProperty(window.navigator, "onLine", {
+        configurable: true,
+        value: true,
+      });
+      await act(async () => {
+        window.dispatchEvent(new Event("online"));
+      });
+      expect(container.querySelector('aside [role="status"]')).toBeNull();
+      expect(container.querySelector("main")?.textContent).not.toContain(
+        "Available when you're back online."
+      );
+    } finally {
+      if (originalOnLine) {
+        Object.defineProperty(window.navigator, "onLine", originalOnLine);
+      } else {
+        Object.defineProperty(window.navigator, "onLine", {
+          configurable: true,
+          value: true,
+        });
+      }
+    }
   });
 });

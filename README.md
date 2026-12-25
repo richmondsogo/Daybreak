@@ -32,6 +32,7 @@ Daybreak is a calm, dense, type-driven private reader for Medium Daily Digest em
 - **Dual-Mode SQLite Persistence**: Powered by `@libsql/client` and Drizzle ORM, supporting both local file-based SQLite and remote Turso cloud persistence with the exact same codebase.
 - **Indexed Reverse-Chronological Archive**: Indexed by `ingestedAt` (`articles_ingested_at_idx`) with bounded sidebar queries (`DEFAULT_SIDEBAR_ARTICLE_LIMIT = 500`) and CSS `content-visibility: auto` for smooth scrolling over large libraries.
 - **Single-Pass DOM Extraction**: Optimized with high-efficiency `TreeWalker` algorithms for sub-millisecond parsing and subtitle extraction.
+- **Offline Reading & Touch Swipe Actions**: Production Service Worker (`public/sw.js`) caches the app shell, static assets/fonts, saved articles, and recent reads for offline reading with a clean `/offline` fallback, paired with quiet browser-local swipe actions on sidebar rows (swipe right for Read/Unread, swipe left to Save offline).
 - **Strict Typography Gate**: Strict separation of concerns via `src/components/ui/typography.tsx` (`IBM Plex Sans` + `Geist Mono` wordmark and code blocks), enforced by automated tests and ESLint.
 
 ---

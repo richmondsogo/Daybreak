@@ -1,0 +1,250 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import type { SidebarArticle } from "@/db/articles";
+import { SidebarSwipeRow } from "./sidebar-swipe-row";
+
+// @ts-expect-error test environment global
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    children,
+    onNavigate,
+    onClick,
+    prefetch: _prefetch,
+    ...rest
+  }: {
+    href: string;
+    children: React.ReactNode;
+    prefetch?: boolean;
+    onNavigate?: () => void;
+    onClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void;
+    [key: string]: unknown;
+  }) => {
+    void _prefetch;
+    return (
+      <a
+        href={href}
+        onClick={(e) => {
+          onClick?.(e);
+          if (!e.defaultPrevented) {
+            e.preventDefault();
+            onNavigate?.();
+          }
+        }}
+        {...rest}
+      >
+        {children}
+      </a>
+    );
+  },
+}));
+
+const ARTICLE: SidebarArticle = {
+  id: 101,
+  url: "https://example.com/101",
+  title: "Quiet Interfaces",
+  authorName: "Ada Lovelace",
+  publicationName: "Works in Progress",
+  readingTimeMinutes: 6,
+  thumbnailUrl: null,
+  isRead: false,
+  isSaved: false,
+};
+
+function createTouchEvent(
+  type: "touchstart" | "touchmove" | "touchend",
+  clientX: number,
+  clientY: number,
+  identifier = 1
+): Event {
+  const touch = { identifier, clientX, clientY };
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "touches", {
+    value: type === "touchend" ? [] : [touch],
+  });
+  Object.defineProperty(event, "changedTouches", {
+    value: [touch],
+  });
+  return event;
+}
+
+describe("SidebarSwipeRow", () => {
+  let container: HTMLUListElement;
+  let root: Root;
+
+  beforeEach(() => {
+    container = document.createElement("ul");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+    vi.restoreAllMocks();
+  });
+
+  it("commits read toggle on right swipe and suppresses the synthetic link click", async () => {
+    const onToggleRead = vi.fn();
+    const onToggleSaved = vi.fn();
+    const onSelectArticle = vi.fn();
+
+    await act(async () => {
+      root.render(
+        <SidebarSwipeRow
+          article={ARTICLE}
+          isSelected={false}
+          isRead={false}
+          isSaved={false}
+          isOfflineUnavailable={false}
+          onPrefetchIntent={vi.fn()}
+          onSelectArticle={onSelectArticle}
+          onToggleRead={onToggleRead}
+          onToggleSaved={onToggleSaved}
+        />
+      );
+    });
+
+    const rowSurface = container.querySelector<HTMLDivElement>(
+      "li > div"
+    )!;
+    const link = container.querySelector<HTMLAnchorElement>("a")!;
+
+    await act(async () => {
+      rowSurface.dispatchEvent(createTouchEvent("touchstart", 20, 100));
+      rowSurface.dispatchEvent(createTouchEvent("touchmove", 40, 101));
+      rowSurface.dispatchEvent(createTouchEvent("touchmove", 140, 102));
+      rowSurface.dispatchEvent(createTouchEvent("touchend", 140, 102));
+      link.click();
+    });
+
+    expect(onToggleRead).toHaveBeenCalledTimes(1);
+    expect(onToggleRead).toHaveBeenCalledWith(101);
+    expect(onToggleSaved).not.toHaveBeenCalled();
+    expect(onSelectArticle).not.toHaveBeenCalled();
+  });
+
+  it("commits save toggle on left swipe and renders Saved metadata when saved", async () => {
+    const onToggleRead = vi.fn();
+    const onToggleSaved = vi.fn();
+
+    await act(async () => {
+      root.render(
+        <SidebarSwipeRow
+          article={ARTICLE}
+          isSelected={false}
+          isRead={false}
+          isSaved={false}
+          isOfflineUnavailable={false}
+          onPrefetchIntent={vi.fn()}
+          onToggleRead={onToggleRead}
+          onToggleSaved={onToggleSaved}
+        />
+      );
+    });
+
+    const rowSurface = container.querySelector<HTMLDivElement>("li > div")!;
+
+    await act(async () => {
+      rowSurface.dispatchEvent(createTouchEvent("touchstart", 220, 100));
+      rowSurface.dispatchEvent(createTouchEvent("touchmove", 200, 101));
+      rowSurface.dispatchEvent(createTouchEvent("touchmove", 100, 102));
+      rowSurface.dispatchEvent(createTouchEvent("touchend", 100, 102));
+    });
+
+    expect(onToggleSaved).toHaveBeenCalledTimes(1);
+    expect(onToggleSaved).toHaveBeenCalledWith(101);
+    expect(onToggleRead).not.toHaveBeenCalled();
+
+    await act(async () => {
+      root.render(
+        <SidebarSwipeRow
+          article={ARTICLE}
+          isSelected={false}
+          isRead={false}
+          isSaved={true}
+          isOfflineUnavailable={false}
+          onPrefetchIntent={vi.fn()}
+          onToggleRead={onToggleRead}
+          onToggleSaved={onToggleSaved}
+        />
+      );
+    });
+
+    expect(container.textContent).toContain("Saved");
+    expect(container.querySelector("li")?.getAttribute("data-saved")).toBe(
+      "true"
+    );
+  });
+
+  it("yields to vertical scrolling without triggering read or save", async () => {
+    const onToggleRead = vi.fn();
+    const onToggleSaved = vi.fn();
+
+    await act(async () => {
+      root.render(
+        <SidebarSwipeRow
+          article={ARTICLE}
+          isSelected={false}
+          isRead={false}
+          isSaved={false}
+          isOfflineUnavailable={false}
+          onPrefetchIntent={vi.fn()}
+          onToggleRead={onToggleRead}
+          onToggleSaved={onToggleSaved}
+        />
+      );
+    });
+
+    const rowSurface = container.querySelector<HTMLDivElement>("li > div")!;
+
+    await act(async () => {
+      rowSurface.dispatchEvent(createTouchEvent("touchstart", 100, 100));
+      rowSurface.dispatchEvent(createTouchEvent("touchmove", 106, 130));
+      rowSurface.dispatchEvent(createTouchEvent("touchmove", 180, 180));
+      rowSurface.dispatchEvent(createTouchEvent("touchend", 180, 180));
+    });
+
+    expect(onToggleRead).not.toHaveBeenCalled();
+    expect(onToggleSaved).not.toHaveBeenCalled();
+  });
+
+  it("intercepts clicks on offline-unavailable articles cleanly", async () => {
+    const onSelectArticle = vi.fn();
+    const onOfflineUnavailableSelect = vi.fn();
+
+    await act(async () => {
+      root.render(
+        <SidebarSwipeRow
+          article={ARTICLE}
+          isSelected={false}
+          isRead={false}
+          isSaved={false}
+          isOfflineUnavailable={true}
+          onPrefetchIntent={vi.fn()}
+          onSelectArticle={onSelectArticle}
+          onOfflineUnavailableSelect={onOfflineUnavailableSelect}
+          onToggleRead={vi.fn()}
+          onToggleSaved={vi.fn()}
+        />
+      );
+    });
+
+    const link = container.querySelector<HTMLAnchorElement>("a")!;
+    expect(link.className).toContain("opacity-50");
+
+    await act(async () => {
+      link.click();
+    });
+
+    expect(onOfflineUnavailableSelect).toHaveBeenCalledTimes(1);
+    expect(onOfflineUnavailableSelect).toHaveBeenCalledWith(ARTICLE);
+    expect(onSelectArticle).not.toHaveBeenCalled();
+  });
+});

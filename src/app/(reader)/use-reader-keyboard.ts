@@ -39,6 +39,7 @@ export interface UseReaderKeyboardOptions {
   onOpenQuickJump: () => void;
   onOpenArticle: (article: SidebarArticle) => void;
   onToggleRead: (id: number) => void;
+  onToggleSaved?: (id: number) => void;
 }
 
 /**
@@ -46,6 +47,7 @@ export interface UseReaderKeyboardOptions {
  * - `j` / `k`: next / previous article in the sidebar
  * - `o` / `v`: open the active article's original source URL in a new tab
  * - `m` / `u`: toggle local read/unread state on the active article
+ * - `s`: toggle local saved/offline state on the active article
  * - `/` or `Cmd+K` / `Ctrl+K`: open quiet Quick Jump filter
  */
 export function useReaderKeyboard({
@@ -56,6 +58,7 @@ export function useReaderKeyboard({
   onOpenQuickJump,
   onOpenArticle,
   onToggleRead,
+  onToggleSaved,
 }: UseReaderKeyboardOptions): void {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -129,6 +132,12 @@ export function useReaderKeyboard({
       if ((key === "m" || key === "u") && currentArticleId !== null) {
         event.preventDefault();
         onToggleRead(currentArticleId);
+        return;
+      }
+
+      if (key === "s" && currentArticleId !== null && onToggleSaved) {
+        event.preventDefault();
+        onToggleSaved(currentArticleId);
       }
     };
 
@@ -142,5 +151,6 @@ export function useReaderKeyboard({
     onOpenQuickJump,
     onOpenArticle,
     onToggleRead,
+    onToggleSaved,
   ]);
 }
