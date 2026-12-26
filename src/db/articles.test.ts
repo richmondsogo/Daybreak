@@ -8,6 +8,7 @@ import {
   countPurgeCandidates,
   getFetchStatusRank,
   listArticles,
+  toSidebarArticles,
   getArticleById,
   setArticleSubtitle,
   listArticlesMissingSubtitle,
@@ -241,6 +242,56 @@ describe("db/articles", () => {
       expect(limited).toHaveLength(2);
       expect(limited[0].title).toBe("Limit Item 5");
       expect(limited[1].title).toBe("Limit Item 4");
+    });
+  });
+
+  describe("toSidebarArticles", () => {
+    it("strips unused DB flags, omits null optionals, and caps thumbnailUrl to the top window", () => {
+      const rows = [
+        {
+          id: 1,
+          url: "https://example.com/1",
+          title: "First",
+          authorName: "Ada",
+          publicationName: "Notes",
+          readingTimeMinutes: 4,
+          thumbnailUrl: "https://cdn.example.com/1.jpg",
+          isRead: true,
+          isSaved: true,
+        },
+        {
+          id: 2,
+          url: "https://example.com/2",
+          title: "Second",
+          authorName: null,
+          publicationName: null,
+          readingTimeMinutes: null,
+          thumbnailUrl: "https://cdn.example.com/2.jpg",
+          isRead: false,
+          isSaved: false,
+        },
+      ];
+
+      const slim = toSidebarArticles(rows, { maxThumbnails: 1 });
+      expect(slim[0]).toEqual({
+        id: 1,
+        url: "https://example.com/1",
+        title: "First",
+        authorName: "Ada",
+        publicationName: "Notes",
+        readingTimeMinutes: 4,
+        thumbnailUrl: "https://cdn.example.com/1.jpg",
+      });
+      expect("isRead" in slim[0]).toBe(false);
+      expect("isSaved" in slim[0]).toBe(false);
+
+      expect(slim[1]).toEqual({
+        id: 2,
+        url: "https://example.com/2",
+        title: "Second",
+      });
+      expect("thumbnailUrl" in slim[1]).toBe(false);
+      expect("authorName" in slim[1]).toBe(false);
     });
   });
 

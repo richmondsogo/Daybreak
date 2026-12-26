@@ -1,7 +1,13 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { BackToFeedLink } from "@/components/back-to-feed-link";
 import { Meta, SectionLabel, Wordmark } from "@/components/ui/typography";
 import { APP_NAME } from "@/lib/brand";
+
+export const metadata: Metadata = {
+  title: "Offline",
+  robots: { index: false, follow: false },
+};
 
 export default function OfflinePage() {
   return (

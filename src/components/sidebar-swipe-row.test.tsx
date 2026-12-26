@@ -50,9 +50,6 @@ const ARTICLE: SidebarArticle = {
   authorName: "Ada Lovelace",
   publicationName: "Works in Progress",
   readingTimeMinutes: 6,
-  thumbnailUrl: null,
-  isRead: false,
-  isSaved: false,
 };
 
 function createTouchEvent(
@@ -88,6 +85,27 @@ describe("SidebarSwipeRow", () => {
     });
     container.remove();
     vi.restoreAllMocks();
+  });
+
+  it("omits hidden swipe trays until a horizontal swipe starts so closed rows stay lightweight", async () => {
+    await act(async () => {
+      root.render(
+        <SidebarSwipeRow
+          article={ARTICLE}
+          isSelected={false}
+          isRead={false}
+          isSaved={false}
+          isOfflineUnavailable={false}
+          onPrefetchIntent={vi.fn()}
+          onToggleRead={vi.fn()}
+          onToggleSaved={vi.fn()}
+        />
+      );
+    });
+
+    expect(container.querySelectorAll("button[data-swipe-action]")).toHaveLength(
+      0
+    );
   });
 
   it("holds open on partial right swipe so the user can tap Read, and suppresses synthetic link click", async () => {

@@ -2,7 +2,7 @@ import { NewsletterSignupCard } from "@/components/newsletter-signup-card";
 import { UiLabel } from "@/components/ui/typography";
 import { formatDigestPreviewDate } from "@/lib/newsletter";
 
-export const revalidate = 300;
+export const revalidate = 21600;
 
 export default function ReaderEmptyState() {
   const previewDate = formatDigestPreviewDate();

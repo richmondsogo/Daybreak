@@ -15,9 +15,6 @@ const ARTICLE: SidebarArticle = {
   authorName: "Simon Willison",
   publicationName: "Simon Willison",
   readingTimeMinutes: 3,
-  thumbnailUrl: null,
-  isRead: false,
-  isSaved: false,
 };
 
 describe("ArticleContextMenu", () => {

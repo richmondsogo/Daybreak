@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -20,6 +21,11 @@ import {
   Wordmark,
 } from "@/components/ui/typography";
 import { APP_NAME } from "@/lib/brand";
+
+export const metadata: Metadata = {
+  title: "Style Guide",
+  robots: { index: false, follow: false },
+};
 
 export default function StyleGuidePage() {
   return (
