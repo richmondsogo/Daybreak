@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { flushSync } from "react-dom";
 import {
   animate,
   type AnimationPlaybackControlsWithThen,
@@ -122,6 +123,8 @@ export function useSwipeRow({
     null
   );
   const [confirmed, setConfirmed] = useState<ConfirmedSwipeAction | null>(null);
+  const traysMountedRef = useRef(false);
+  const [traysMounted, setTraysMounted] = useState(false);
 
   const callbacksRef = useRef({ onToggleRead, onToggleSaved });
   useEffect(() => {
@@ -399,6 +402,12 @@ export function useSwipeRow({
           resetGestureState();
           return;
         }
+        if (!traysMountedRef.current) {
+          traysMountedRef.current = true;
+          flushSync(() => {
+            setTraysMounted(true);
+          });
+        }
         lockOffsetX = dx;
         clearConfirmTimer();
         setConfirmed(null);
@@ -597,6 +606,7 @@ export function useSwipeRow({
     openSide,
     fullArmedSide,
     confirmed,
+    traysMounted,
     triggerAction,
     handleLinkClickCapture,
   };

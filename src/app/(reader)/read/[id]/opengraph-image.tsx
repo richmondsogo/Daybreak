@@ -4,7 +4,7 @@ import { getDb } from "@/db/instance";
 import { createArticleOgImageResponse } from "@/lib/og/cards";
 import { parseArticleId } from "@/lib/routes";
 
-export const revalidate = 3600;
+export const revalidate = 604800;
 export const alt = "Daybreak article preview";
 export const size = {
   width: 1200,

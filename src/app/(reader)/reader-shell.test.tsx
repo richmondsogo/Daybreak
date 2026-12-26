@@ -83,9 +83,6 @@ const SAMPLE_ARTICLES: SidebarArticle[] = [
     authorName: "Ada Lovelace",
     publicationName: "Daybreak Notes",
     readingTimeMinutes: 5,
-    thumbnailUrl: null,
-    isRead: false,
-    isSaved: false,
   },
   {
     id: 2,
@@ -94,9 +91,6 @@ const SAMPLE_ARTICLES: SidebarArticle[] = [
     authorName: "Grace Hopper",
     publicationName: "Systems Journal",
     readingTimeMinutes: 4,
-    thumbnailUrl: null,
-    isRead: false,
-    isSaved: false,
   },
 ];
 

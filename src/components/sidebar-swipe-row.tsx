@@ -54,6 +54,7 @@ function SidebarSwipeRowInner({
     openSide,
     fullArmedSide,
     confirmed,
+    traysMounted,
     triggerAction,
     handleLinkClickCapture,
   } = useSwipeRow({
@@ -80,37 +81,41 @@ function SidebarSwipeRowInner({
         ref={containerRef}
         className="relative mx-2 overflow-hidden rounded-lg touch-pan-y"
       >
-        <SwipeActionTray
-          side="left"
-          action="read"
-          isOpen={openSide === "left"}
-          isFullArmed={fullArmedSide === "left"}
-          isConfirmed={confirmed?.action === "read"}
-          isActiveState={isRead}
-          confirmedLabel={
-            confirmed?.action === "read" ? confirmed.label : undefined
-          }
-          trayRef={leftTrayRef}
-          setCueRef={setLeftCueRef}
-          contentRef={leftContentRef}
-          onTrigger={triggerAction}
-        />
+        {traysMounted || openSide !== "closed" ? (
+          <>
+            <SwipeActionTray
+              side="left"
+              action="read"
+              isOpen={openSide === "left"}
+              isFullArmed={fullArmedSide === "left"}
+              isConfirmed={confirmed?.action === "read"}
+              isActiveState={isRead}
+              confirmedLabel={
+                confirmed?.action === "read" ? confirmed.label : undefined
+              }
+              trayRef={leftTrayRef}
+              setCueRef={setLeftCueRef}
+              contentRef={leftContentRef}
+              onTrigger={triggerAction}
+            />
 
-        <SwipeActionTray
-          side="right"
-          action="save"
-          isOpen={openSide === "right"}
-          isFullArmed={fullArmedSide === "right"}
-          isConfirmed={confirmed?.action === "save"}
-          isActiveState={isSaved}
-          confirmedLabel={
-            confirmed?.action === "save" ? confirmed.label : undefined
-          }
-          trayRef={rightTrayRef}
-          setCueRef={setRightCueRef}
-          contentRef={rightContentRef}
-          onTrigger={triggerAction}
-        />
+            <SwipeActionTray
+              side="right"
+              action="save"
+              isOpen={openSide === "right"}
+              isFullArmed={fullArmedSide === "right"}
+              isConfirmed={confirmed?.action === "save"}
+              isActiveState={isSaved}
+              confirmedLabel={
+                confirmed?.action === "save" ? confirmed.label : undefined
+              }
+              trayRef={rightTrayRef}
+              setCueRef={setRightCueRef}
+              contentRef={rightContentRef}
+              onTrigger={triggerAction}
+            />
+          </>
+        ) : null}
 
         {/* Sliding foreground row surface */}
         <div

@@ -155,7 +155,51 @@ export async function listArticles(
     .all();
 }
 
-export type SidebarArticle = Awaited<ReturnType<typeof listArticles>>[number];
+export type ListedArticle = Awaited<ReturnType<typeof listArticles>>[number];
+
+export interface SidebarArticle {
+  id: number;
+  url: string;
+  title: string | null;
+  authorName?: string | null;
+  publicationName?: string | null;
+  readingTimeMinutes?: number | null;
+  thumbnailUrl?: string | null;
+}
+
+export const MAX_SIDEBAR_THUMBNAIL_PREWARMS = 6;
+
+/**
+ * Strips unused DB flags (`isRead`, `isSaved` — read/saved state is strictly browser-local)
+ * and trims `null` keys + deep `thumbnailUrl`s beyond the top idle-prefetch window so the
+ * serialized RSC payload stays compact on every reader page.
+ */
+export function toSidebarArticles(
+  rows: readonly ListedArticle[],
+  options: { maxThumbnails?: number } = {}
+): SidebarArticle[] {
+  const maxThumbnails = options.maxThumbnails ?? MAX_SIDEBAR_THUMBNAIL_PREWARMS;
+  return rows.map((row, index) => {
+    const item: SidebarArticle = {
+      id: row.id,
+      url: row.url,
+      title: row.title,
+    };
+    if (row.authorName) {
+      item.authorName = row.authorName;
+    }
+    if (row.publicationName) {
+      item.publicationName = row.publicationName;
+    }
+    if (row.readingTimeMinutes != null) {
+      item.readingTimeMinutes = row.readingTimeMinutes;
+    }
+    if (index < maxThumbnails && row.thumbnailUrl) {
+      item.thumbnailUrl = row.thumbnailUrl;
+    }
+    return item;
+  });
+}
 
 export async function getArticleById(db: DbClient, id: number) {
   return await db
