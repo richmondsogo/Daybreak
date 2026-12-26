@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans, Geist_Mono } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
+import { FaviconSync } from "@/components/favicon-sync";
 import { APP_DESCRIPTION, APP_NAME } from "@/lib/brand";
 import { resolveSiteUrl } from "@/lib/metadata";
 import "./globals.css";
@@ -79,6 +80,7 @@ export default function RootLayout({
         <link rel="dns-prefetch" href="https://platform.theverge.com" />
       </head>
       <body className="min-h-dvh md:h-dvh md:overflow-hidden flex flex-col">
+        <FaviconSync />
         {children}
         <Analytics />
       </body>

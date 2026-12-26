@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
   <style>
-    .bg { fill: #141414; }
-    .fg { fill: #fafafa; }
+    .bg { fill: #ffffff; stroke: #d4d4d4; }
+    .fg { fill: #141414; }
     @media (prefers-color-scheme: dark) {
-      .bg { fill: #fafafa; }
-      .fg { fill: #141414; }
+      .bg { fill: #0a0a0a; stroke: #2e2e2e; }
+      .fg { fill: #fafafa; }
     }
   </style>
-  <rect class="bg" width="32" height="32" rx="8"/>
+  <rect class="bg" x="0.625" y="0.625" width="30.75" height="30.75" rx="7.5" stroke-width="1.25"/>
   <path class="fg" d="M8 18a8 8 0 0 1 16 0Z"/>
   <rect class="fg" x="6" y="20" width="20" height="2"/>
 </svg>
