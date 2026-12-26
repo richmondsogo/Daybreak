@@ -48,7 +48,7 @@ something is tempting to add "for polish," do less, not more.
 ## Identity
 - The app name is **Daybreak** and lives in `src/lib/brand.ts`.
 - The UI shows the app name as text only via the `<Wordmark>` component in the sidebar header; no logo, mark, or decorative icon is used anywhere in the reader UI.
-- The only graphic in the application is `src/app/icon.svg` (the tab icon), which is the single place where hardcoded hex colors are allowed.
+- The only graphic in the application is the tab icon (`src/app/icon.svg` and `src/lib/favicon.ts`, matching white in light mode, black in dark mode, and a muted hollow-sun offline state), where hardcoded hex colors are allowed.
 - Article URLs come from `articlePath()` in `src/lib/routes.ts`.
 
 ## Typography system
