@@ -55,12 +55,6 @@ export interface SourceLabReport {
  */
 export const SOURCE_LAB_BENCH: readonly SourceLabCandidate[] = [
   {
-    id: "danwang",
-    name: "Dan Wang",
-    url: "https://danwang.co/feed/",
-    note: "Annual letters on technology, manufacturing, and China",
-  },
-  {
     id: "dwarkesh",
     name: "Dwarkesh Patel",
     url: "https://www.dwarkesh.com/feed",

@@ -17,10 +17,9 @@ import type {
   SourceRunSummary,
 } from "./types";
 
-const INLINE_MIN_WORDS = 30;
-const FETCH_MIN_WORDS = 60;
+const MIN_READING_TIME_MINUTES = 3;
 const WORDS_PER_MINUTE = 225;
-const FETCH_CANDIDATE_POOL_MULTIPLIER = 4;
+const CANDIDATE_POOL_MULTIPLIER = 4;
 
 export interface FetchSourcesDeps {
   db?: DbClient;
@@ -36,10 +35,7 @@ function parseSourceCandidates(
   body: string,
   source: SourceDefinition
 ): SourceCandidate[] {
-  const candidateLimit =
-    source.contentMode === "fetch"
-      ? source.maxItems * FETCH_CANDIDATE_POOL_MULTIPLIER
-      : source.maxItems;
+  const candidateLimit = source.maxItems * CANDIDATE_POOL_MULTIPLIER;
 
   return parseFeed(body, source, candidateLimit);
 }
@@ -86,7 +82,8 @@ async function resolveCandidateArticle(
       { preserveUnresolvedVideoWidgets: true }
     );
 
-    if (inline.wordCount >= INLINE_MIN_WORDS) {
+    const inlineMinutes = computeReadingTimeMinutes(inline.wordCount);
+    if (inlineMinutes >= MIN_READING_TIME_MINUTES) {
       let resolvedInline = inline.unresolvedVideoWidgets?.length
         ? await resolveExternalVideoWidgets(
             inline.contentMarkdown,
@@ -123,6 +120,13 @@ async function resolveCandidateArticle(
         }
       }
 
+      const readingTimeMinutes = computeReadingTimeMinutes(resolvedWordCount);
+      if (readingTimeMinutes < MIN_READING_TIME_MINUTES) {
+        return {
+          skipReason: `inline content too short (${resolvedWordCount} words, ${readingTimeMinutes} min read)`,
+        };
+      }
+
       const cleaned = cleanArticleMarkdown(
         resolvedInline,
         candidate.title
@@ -143,7 +147,7 @@ async function resolveCandidateArticle(
           subtitle: subtitleResult.subtitle || null,
           contentMarkdown: cleaned,
           wordCount: resolvedWordCount,
-          readingTimeMinutes: computeReadingTimeMinutes(resolvedWordCount),
+          readingTimeMinutes,
           memberOnly: false,
           fetchStatus: "ok",
           fetchedVia: "direct",
@@ -154,7 +158,9 @@ async function resolveCandidateArticle(
       };
     }
 
-    return { skipReason: `inline content too short (${inline.wordCount} words)` };
+    return {
+      skipReason: `inline content too short (${inline.wordCount} words, ${inlineMinutes} min read)`,
+    };
   }
 
   const fetched = await httpFetch(candidate.url);
@@ -176,8 +182,11 @@ async function resolveCandidateArticle(
     fetched.finalUrl || candidate.url,
     { preserveUnresolvedVideoWidgets: true }
   );
-  if (extracted.wordCount < FETCH_MIN_WORDS) {
-    return { skipReason: `extracted content too short (${extracted.wordCount} words)` };
+  const readingTimeMinutes = computeReadingTimeMinutes(extracted.wordCount);
+  if (readingTimeMinutes < MIN_READING_TIME_MINUTES) {
+    return {
+      skipReason: `extracted content too short (${extracted.wordCount} words, ${readingTimeMinutes} min read)`,
+    };
   }
 
   const resolvedMarkdown = extracted.unresolvedVideoWidgets?.length
@@ -210,7 +219,7 @@ async function resolveCandidateArticle(
       subtitle: subtitleResult.subtitle || null,
       contentMarkdown: cleaned,
       wordCount: extracted.wordCount,
-      readingTimeMinutes: computeReadingTimeMinutes(extracted.wordCount),
+      readingTimeMinutes,
       memberOnly: false,
       fetchStatus: "ok",
       fetchedVia: "direct",
