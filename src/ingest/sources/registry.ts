@@ -48,22 +48,6 @@ export const DEFAULT_SOURCES: readonly SourceDefinition[] = [
     maxItems: 4,
   },
   {
-    id: "gwern",
-    name: "Gwern",
-    url: "https://gwern.substack.com/feed",
-    kind: "feed",
-    contentMode: "inline",
-    maxItems: 2,
-  },
-  {
-    id: "aldaily",
-    name: "Arts & Letters Daily",
-    url: "https://www.aldaily.com/feed/",
-    kind: "feed",
-    contentMode: "fetch",
-    maxItems: 4,
-  },
-  {
     id: "asteriskmag",
     name: "Asterisk Magazine",
     url: "https://asteriskmag.com/feed",
@@ -129,6 +113,22 @@ export const DEFAULT_SOURCES: readonly SourceDefinition[] = [
     contentMode: "inline",
     maxItems: 2,
   },
+  {
+    id: "samkriss",
+    name: "Sam Kriss",
+    url: "https://samkriss.substack.com/feed",
+    kind: "feed",
+    contentMode: "inline",
+    maxItems: 2,
+  },
+  {
+    id: "personalcanon",
+    name: "Personal Canon",
+    url: "https://www.personalcanon.com/feed",
+    kind: "feed",
+    contentMode: "inline",
+    maxItems: 2,
+  },
 
   // Indie engineering, AI, and systems craft
   {
@@ -188,6 +188,22 @@ export const DEFAULT_SOURCES: readonly SourceDefinition[] = [
     maxItems: 2,
   },
   {
+    id: "karpathy",
+    name: "Andrej Karpathy",
+    url: "https://karpathy.bearblog.dev/feed/",
+    kind: "feed",
+    contentMode: "inline",
+    maxItems: 2,
+  },
+  {
+    id: "ludic",
+    name: "Ludic",
+    url: "https://ludic.mataroa.blog/rss/",
+    kind: "feed",
+    contentMode: "inline",
+    maxItems: 2,
+  },
+  {
     id: "lobsters",
     name: "Lobsters",
     url: "https://lobste.rs/rss",
@@ -198,12 +214,12 @@ export const DEFAULT_SOURCES: readonly SourceDefinition[] = [
 
   // Curated links, culture, and thoughtful discussion
   {
-    id: "kottke",
-    name: "Kottke.org",
-    url: "https://feeds.kottke.org/main",
+    id: "restofworld",
+    name: "Rest of World",
+    url: "https://restofworld.org/feed/latest/",
     kind: "feed",
-    contentMode: "inline",
-    maxItems: 4,
+    contentMode: "fetch",
+    maxItems: 2,
   },
   {
     id: "tildes",

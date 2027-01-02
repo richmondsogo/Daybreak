@@ -1,12 +1,12 @@
 # Architecture Overview
 
-Daybreak (`medium-reader`) is a personal reading application. It ingests articles from 25 curated RSS/Atom web sources (vetted with `pnpm source-lab`) and Medium Daily Digest emails via the Internet Message Access Protocol (IMAP), cleans and converts HTML into markdown, and stores records in an asynchronous SQLite database (supporting both local file-based SQLite and remote Turso cloud persistence). It serves articles through a Next.js App Router reading interface. The design intentionally omits a separate REST or GraphQL API layer (see ADR 0001, ADR 0003, and ADR 0011).
+Daybreak (`medium-reader`) is a personal reading application. It ingests articles from 27 curated RSS/Atom web sources (vetted with `pnpm source-lab`) and Medium Daily Digest emails via the Internet Message Access Protocol (IMAP), cleans and converts HTML into markdown, and stores records in an asynchronous SQLite database (supporting both local file-based SQLite and remote Turso cloud persistence). It serves articles through a Next.js App Router reading interface. The design intentionally omits a separate REST or GraphQL API layer (see ADR 0001, ADR 0003, and ADR 0011).
 
 ## System Diagram
 
 ```
 +-------------------------------------------------------------------+
-| Gmail (IMAP Inbox)  +  25 Curated RSS/Atom Feeds (registry.ts)    |
+| Gmail (IMAP Inbox)  +  27 Curated RSS/Atom Feeds (registry.ts)    |
 +---------------------------------+---------------------------------+
                                   |
                                   v
@@ -60,10 +60,10 @@ Daybreak runs two ingestion CLI runners sharing the same extraction, cleaning, a
   4. **Resilient Fetcher Chain**: Fetches article HTML using `fetchArticleHtml()`. It attempts a direct fetch to Medium first. If Medium returns a truncated paywalled preview, it falls back to configured Freedium mirror URLs (see ADR 0004 and ADR 0008). Ingestion runs concurrently across articles with bounded concurrency (`ARTICLE_FETCH_CONCURRENCY`, default 3) and politeness delays (`ARTICLE_FETCH_DELAY_MS`) per worker.
   5. **Content Extraction and Single-Pass Cleaning**: Converts HTML to markdown using Mozilla Readability and Turndown in `extractArticleContent()`. DOM traversal is optimized via a single-pass `TreeWalker` over text nodes to remove Freedium beta banners without $O(N \times \text{depth})$ subtree rescanning. `cleanArticleMarkdown()` is executed once during extraction, and the resulting `cleanedMarkdown` is attached to `ExtractedArticle` for reuse during residual chrome detection.
   6. **Database Persistence**: Writes normalized records into the `articles` SQLite table with an `ingestedAt` timestamp (see ADR 0006).
-- **Curated Web Sources (`src/cli/fetch-sources.ts`, `src/ingest/sources/`)** polls 25 vetted RSS/Atom feeds declared in `registry.ts`:
+- **Curated Web Sources (`src/cli/fetch-sources.ts`, `src/ingest/sources/`)** polls 27 vetted RSS/Atom feeds declared in `registry.ts`:
   - `parseFeed` handles RSS 2.0 and Atom 1.0 discovery and skips existing `"ok"` URLs via `getExistingOkArticleUrls`.
-  - Each source specifies `contentMode` (`"inline"` converts RSS/Atom HTML directly via `htmlFragmentToMarkdown`; `"fetch"` retrieves the full webpage via `httpFetch` + `extractArticleContent`) plus a `maxItems` cap.
-  - Blocked, paywalled, or thin responses are rejected by completeness/word-count guards, and source failures are isolated so one dead feed never breaks the run.
+  - Each source specifies `contentMode` (`"inline"` converts RSS/Atom HTML directly via `htmlFragmentToMarkdown`; `"fetch"` retrieves the full webpage via `httpFetch` + `extractArticleContent`) plus a `maxItems` cap, with a 4x candidate pool for backfilling.
+  - Blocked, paywalled, or short (<3 min read at 225 wpm) responses are rejected by completeness and reading-time guards, and source failures are isolated so one dead feed never breaks the run.
 - **Source Lab (`src/cli/source-lab.ts`, `src/ingest/sources/sourceLab.ts`)** is the read-only feed-vetting tool (`--bench`, `--active`, `--all`, `--url=<url>`). It auto-discovers `<link rel="alternate">` feeds from HTML homepages, probes inline vs. fetched extraction quality, checks paywalls and staleness, and outputs `READY`, `WATCH`, or `REJECT` verdicts with ready-to-paste `registry.ts` entries.
 
 ### 2. Subtitle Extraction System (`src/ingest/extractSubtitle.ts`)
@@ -130,7 +130,7 @@ Daybreak supports two production runtime models:
 ### Model A: Zero-Cost Cloud Deployment (Vercel + Turso + GitHub Actions)
 1. **Web App on Vercel**: Hosted on Vercel's free Hobby plan with custom domain [https://daybreak-reader.vercel.app](https://daybreak-reader.vercel.app). Environment variables configured: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`.
 2. **Database on Turso**: Serverless SQLite cloud database with high availability, daily retention, and zero maintenance.
-3. **Automated Background Ingestion**: GitHub Actions workflow (`.github/workflows/fetch-digests.yml`) runs 3x daily (05:23, 11:23, and 17:23 UTC) with zero hosting costs, executing both `pnpm fetch-digests` (Gmail IMAP + Turso) and `pnpm fetch-sources` (25 curated RSS/Atom feeds + Turso).
+3. **Automated Background Ingestion**: GitHub Actions workflow (`.github/workflows/fetch-digests.yml`) runs 3x daily (05:23, 11:23, and 17:23 UTC) with zero hosting costs, executing both `pnpm fetch-digests` (Gmail IMAP + Turso) and `pnpm fetch-sources` (27 curated RSS/Atom feeds + Turso).
 
 ### Model B: Self-Hosted Local Server (Local Node.js + Local Cron)
 1. **Web Runtime**: Compiled Next.js server on a private network (e.g., Tailscale):

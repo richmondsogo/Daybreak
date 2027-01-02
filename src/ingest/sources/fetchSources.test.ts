@@ -49,7 +49,7 @@ describe("sources/fetchSources", () => {
           html: `<rss version="2.0"><channel><item>
             <title>Inline Essay</title>
             <link>https://inline.example.com/essay-1</link>
-            <description><![CDATA[${makeLongBody(45)}]]></description>
+            <description><![CDATA[${makeLongBody(600)}]]></description>
           </item></channel></rss>`,
         };
       }
@@ -73,7 +73,7 @@ describe("sources/fetchSources", () => {
         return {
           httpStatus: 200,
           contentType: "text/html; charset=utf-8",
-          html: `<html><head><title>Good External Article | Link Feed</title></head><body><article><h1>Good External Article</h1>${makeLongBody(90)}</article></body></html>`,
+          html: `<html><head><title>Good External Article | Link Feed</title></head><body><article><h1>Good External Article</h1>${makeLongBody(600)}</article></body></html>`,
         };
       }
       if (url === "https://external.example.com/stub") {
@@ -164,7 +164,7 @@ describe("sources/fetchSources", () => {
         return {
           httpStatus: 200,
           contentType: "text/html",
-          html: `<html><head><title>Just a moment...</title></head><body><p>Enable JavaScript and cookies to continue</p>${makeLongBody(90)}</body></html>`,
+          html: `<html><head><title>Just a moment...</title></head><body><p>Enable JavaScript and cookies to continue</p>${makeLongBody(600)}</body></html>`,
         };
       }
       if (url.startsWith("https://good.example.com/")) {
@@ -172,7 +172,7 @@ describe("sources/fetchSources", () => {
         return {
           httpStatus: 200,
           contentType: "text/html",
-          html: `<html><head><title>Readable Essay ${suffix}</title></head><body><article><h1>Readable Essay ${suffix}</h1>${makeLongBody(90)}</article></body></html>`,
+          html: `<html><head><title>Readable Essay ${suffix}</title></head><body><article><h1>Readable Essay ${suffix}</h1>${makeLongBody(600)}</article></body></html>`,
         };
       }
       throw new Error(`Unexpected URL: ${url}`);
@@ -197,5 +197,88 @@ describe("sources/fetchSources", () => {
       "Readable Essay Two",
     ]);
     expect(httpFetch).not.toHaveBeenCalledWith("https://good.example.com/5");
+  });
+
+  it("skips 1-2 minute reads for both inline and fetch sources and backfills inline feeds up to maxItems", async () => {
+    const db = await createMigratedDb(":memory:");
+    const sources: SourceDefinition[] = [
+      {
+        id: "mixed-inline",
+        name: "Mixed Inline",
+        url: "https://mixed-inline.example.com/rss.xml",
+        kind: "feed",
+        contentMode: "inline",
+        maxItems: 2,
+      },
+      {
+        id: "mixed-fetch",
+        name: "Mixed Fetch",
+        url: "https://mixed-fetch.example.com/rss.xml",
+        kind: "feed",
+        contentMode: "fetch",
+        maxItems: 2,
+      },
+    ];
+
+    const httpFetch = vi.fn(async (url: string) => {
+      if (url === "https://mixed-inline.example.com/rss.xml") {
+        return {
+          httpStatus: 200,
+          contentType: "application/xml",
+          html: `<rss version="2.0"><channel>
+            <item><title>One Min Stub</title><link>https://mixed-inline.example.com/1</link><description><![CDATA[${makeLongBody(100)}]]></description></item>
+            <item><title>Two Min Stub</title><link>https://mixed-inline.example.com/2</link><description><![CDATA[${makeLongBody(500)}]]></description></item>
+            <item><title>Real Essay A</title><link>https://mixed-inline.example.com/3</link><description><![CDATA[${makeLongBody(600)}]]></description></item>
+            <item><title>Real Essay B</title><link>https://mixed-inline.example.com/4</link><description><![CDATA[${makeLongBody(700)}]]></description></item>
+            <item><title>Extra Essay C</title><link>https://mixed-inline.example.com/5</link><description><![CDATA[${makeLongBody(700)}]]></description></item>
+          </channel></rss>`,
+        };
+      }
+      if (url === "https://mixed-fetch.example.com/rss.xml") {
+        return {
+          httpStatus: 200,
+          contentType: "application/xml",
+          html: `<rss version="2.0"><channel>
+            <item><title>Short Blurb</title><link>https://mixed-fetch.example.com/1</link></item>
+            <item><title>Two Min Link</title><link>https://mixed-fetch.example.com/2</link></item>
+            <item><title>Long Read One</title><link>https://mixed-fetch.example.com/3</link></item>
+            <item><title>Long Read Two</title><link>https://mixed-fetch.example.com/4</link></item>
+          </channel></rss>`,
+        };
+      }
+      if (url === "https://mixed-fetch.example.com/1") {
+        return { httpStatus: 200, contentType: "text/html", html: `<html><body><article><h1>Short Blurb</h1>${makeLongBody(100)}</article></body></html>` };
+      }
+      if (url === "https://mixed-fetch.example.com/2") {
+        return { httpStatus: 200, contentType: "text/html", html: `<html><body><article><h1>Two Min Link</h1>${makeLongBody(500)}</article></body></html>` };
+      }
+      if (url === "https://mixed-fetch.example.com/3") {
+        return { httpStatus: 200, contentType: "text/html", html: `<html><body><article><h1>Long Read One</h1>${makeLongBody(600)}</article></body></html>` };
+      }
+      if (url === "https://mixed-fetch.example.com/4") {
+        return { httpStatus: 200, contentType: "text/html", html: `<html><body><article><h1>Long Read Two</h1>${makeLongBody(700)}</article></body></html>` };
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const summary = await fetchSources({
+      db,
+      sources,
+      httpFetch,
+      sleep: async () => {},
+      articleFetchDelayMs: 0,
+      concurrency: 1,
+    });
+
+    expect(summary.articlesUpserted).toBe(4);
+    expect(summary.articlesSkippedQuality).toBe(4);
+
+    const stored = await listArticles(db);
+    expect(stored.map((a) => a.title).sort()).toEqual([
+      "Long Read One",
+      "Long Read Two",
+      "Real Essay A",
+      "Real Essay B",
+    ]);
   });
 });
