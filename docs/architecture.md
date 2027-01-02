@@ -1,19 +1,21 @@
 # Architecture Overview
 
-Daybreak (`medium-reader`) is a personal reading application. It ingests Medium Daily Digest emails via the Internet Message Access Protocol (IMAP) and extracts web articles, cleans and converts HTML into markdown, and stores records in an asynchronous SQLite database (supporting both local file-based SQLite and remote Turso cloud persistence). It serves articles through a Next.js App Router reading interface. The design intentionally omits a separate REST or GraphQL API layer (see ADR 0001, ADR 0003, and ADR 0011).
+Daybreak (`medium-reader`) is a personal reading application. It ingests articles from 25 curated RSS/Atom web sources (vetted with `pnpm source-lab`) and Medium Daily Digest emails via the Internet Message Access Protocol (IMAP), cleans and converts HTML into markdown, and stores records in an asynchronous SQLite database (supporting both local file-based SQLite and remote Turso cloud persistence). It serves articles through a Next.js App Router reading interface. The design intentionally omits a separate REST or GraphQL API layer (see ADR 0001, ADR 0003, and ADR 0011).
 
 ## System Diagram
 
 ```
 +-------------------------------------------------------------------+
-| Gmail (IMAP Inbox)                                                |
+| Gmail (IMAP Inbox)  +  25 Curated RSS/Atom Feeds (registry.ts)    |
 +---------------------------------+---------------------------------+
                                   |
                                   v
 +-------------------------------------------------------------------+
-| Ingestion Pipeline (Local CLI cron OR GitHub Actions cron)        |
-|  - IMAP Fetcher & MIME Parser (imapflow, mailparser)              |
-|  - Direct-First Fetcher Chain: Medium -> Freedium Mirror -> Raw   |
+| Ingestion Pipelines (Local CLI OR GitHub Actions 3x-daily cron)   |
+|  - fetch-digests: IMAP + MIME Parser (imapflow, mailparser)       |
+|  - fetch-sources: RSS/Atom Parser + inline/fetch mode dispatch    |
+|  - source-lab: Feed discovery, extraction checks, bench vetting   |
+|  - Direct-First Fetcher Chain: Direct -> Freedium Mirror -> Raw   |
 |  - Subtitle Extraction & Validation Guards                        |
 |  - Mozilla Readability + Turndown (HTML to Markdown)              |
 |  - Chrome Stripping (cleanArticleMarkdown)                        |
@@ -47,16 +49,22 @@ Daybreak (`medium-reader`) is a personal reading application. It ingests Medium 
 
 ## Component Architecture
 
-### 1. Ingestion Pipeline (`src/ingest`)
+### 1. Ingestion Pipelines (`src/ingest`)
 
-The Command-Line Interface (CLI) runner executes the ingestion process in `src/cli/fetch-digests.ts`. The pipeline executes six sequential steps:
+Daybreak runs two ingestion CLI runners sharing the same extraction, cleaning, and persistence layer:
 
-1. **Email Discovery**: Connects to Gmail over IMAP using `ImapflowClient` and searches for digest emails within `INGEST_LOOKBACK_DAYS`.
-2. **Digest Parsing**: Parses raw MIME email buffers using `mailparser` in `parseDigest()`. It extracts article URLs, authors, and email snippets.
-3. **Idempotency Check**: Skips previously processed emails by checking `processedEmails` using their unique `messageId` (see ADR 0009).
-4. **Resilient Fetcher Chain**: Fetches article HTML using `fetchArticleHtml()`. It attempts a direct fetch to Medium first. If Medium returns a truncated paywalled preview, it falls back to configured Freedium mirror URLs (see ADR 0004 and ADR 0008). Ingestion runs concurrently across articles with bounded concurrency (`ARTICLE_FETCH_CONCURRENCY`, default 3) and politeness delays (`ARTICLE_FETCH_DELAY_MS`) per worker.
-5. **Content Extraction and Single-Pass Cleaning**: Converts HTML to markdown using Mozilla Readability and Turndown in `extractArticleContent()`. DOM traversal is optimized via a single-pass `TreeWalker` over text nodes to remove Freedium beta banners without $O(N \times \text{depth})$ subtree rescanning. `cleanArticleMarkdown()` is executed once during extraction, and the resulting `cleanedMarkdown` is attached to `ExtractedArticle` for reuse during residual chrome detection.
-6. **Database Persistence**: Writes normalized records into the `articles` SQLite table with an `ingestedAt` timestamp (see ADR 0006).
+- **Medium Digests (`src/cli/fetch-digests.ts`)** executes six sequential steps:
+  1. **Email Discovery**: Connects to Gmail over IMAP using `ImapflowClient` and searches for digest emails within `INGEST_LOOKBACK_DAYS`.
+  2. **Digest Parsing**: Parses raw MIME email buffers using `mailparser` in `parseDigest()`. It extracts article URLs, authors, and email snippets.
+  3. **Idempotency Check**: Skips previously processed emails by checking `processedEmails` using their unique `messageId` (see ADR 0009).
+  4. **Resilient Fetcher Chain**: Fetches article HTML using `fetchArticleHtml()`. It attempts a direct fetch to Medium first. If Medium returns a truncated paywalled preview, it falls back to configured Freedium mirror URLs (see ADR 0004 and ADR 0008). Ingestion runs concurrently across articles with bounded concurrency (`ARTICLE_FETCH_CONCURRENCY`, default 3) and politeness delays (`ARTICLE_FETCH_DELAY_MS`) per worker.
+  5. **Content Extraction and Single-Pass Cleaning**: Converts HTML to markdown using Mozilla Readability and Turndown in `extractArticleContent()`. DOM traversal is optimized via a single-pass `TreeWalker` over text nodes to remove Freedium beta banners without $O(N \times \text{depth})$ subtree rescanning. `cleanArticleMarkdown()` is executed once during extraction, and the resulting `cleanedMarkdown` is attached to `ExtractedArticle` for reuse during residual chrome detection.
+  6. **Database Persistence**: Writes normalized records into the `articles` SQLite table with an `ingestedAt` timestamp (see ADR 0006).
+- **Curated Web Sources (`src/cli/fetch-sources.ts`, `src/ingest/sources/`)** polls 25 vetted RSS/Atom feeds declared in `registry.ts`:
+  - `parseFeed` handles RSS 2.0 and Atom 1.0 discovery and skips existing `"ok"` URLs via `getExistingOkArticleUrls`.
+  - Each source specifies `contentMode` (`"inline"` converts RSS/Atom HTML directly via `htmlFragmentToMarkdown`; `"fetch"` retrieves the full webpage via `httpFetch` + `extractArticleContent`) plus a `maxItems` cap.
+  - Blocked, paywalled, or thin responses are rejected by completeness/word-count guards, and source failures are isolated so one dead feed never breaks the run.
+- **Source Lab (`src/cli/source-lab.ts`, `src/ingest/sources/sourceLab.ts`)** is the read-only feed-vetting tool (`--bench`, `--active`, `--all`, `--url=<url>`). It auto-discovers `<link rel="alternate">` feeds from HTML homepages, probes inline vs. fetched extraction quality, checks paywalls and staleness, and outputs `READY`, `WATCH`, or `REJECT` verdicts with ready-to-paste `registry.ts` entries.
 
 ### 2. Subtitle Extraction System (`src/ingest/extractSubtitle.ts`)
 
@@ -122,14 +130,14 @@ Daybreak supports two production runtime models:
 ### Model A: Zero-Cost Cloud Deployment (Vercel + Turso + GitHub Actions)
 1. **Web App on Vercel**: Hosted on Vercel's free Hobby plan with custom domain [https://daybreak-reader.vercel.app](https://daybreak-reader.vercel.app). Environment variables configured: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`.
 2. **Database on Turso**: Serverless SQLite cloud database with high availability, daily retention, and zero maintenance.
-3. **Automated Background Ingestion**: GitHub Actions workflow (`.github/workflows/fetch-digests.yml`) runs twice daily (06:00 and 18:00 UTC) with zero hosting costs, connecting directly to Gmail IMAP and Turso.
+3. **Automated Background Ingestion**: GitHub Actions workflow (`.github/workflows/fetch-digests.yml`) runs 3x daily (05:23, 11:23, and 17:23 UTC) with zero hosting costs, executing both `pnpm fetch-digests` (Gmail IMAP + Turso) and `pnpm fetch-sources` (25 curated RSS/Atom feeds + Turso).
 
 ### Model B: Self-Hosted Local Server (Local Node.js + Local Cron)
 1. **Web Runtime**: Compiled Next.js server on a private network (e.g., Tailscale):
    ```bash
    pnpm build && pnpm start
    ```
-2. **Ingest Job**: Local OS cron or systemd timer triggering `pnpm fetch-digests`.
+2. **Ingest Jobs**: Local OS cron or systemd timer triggering `pnpm fetch-digests` and `pnpm fetch-sources`.
 3. **Retention Purge**: Scheduled cleanup:
    ```bash
    pnpm purge-old-articles --confirm

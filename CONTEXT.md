@@ -8,8 +8,8 @@
 
 ### 1. Ingestion Pipelines (`src/ingest/`, `src/cli/`, `.github/workflows/`)
 - **Medium Digests**: `ImapflowClient` → `parseDigestEmail` → `normalizeUrl` → `fetchArticleHtml` (direct fetch with Freedium mirror fallbacks) → `extractArticleContent` (JSDOM + Readability + Turndown) → `cleanArticleMarkdown` + `extractSubtitle` → `upsertArticle` + `markEmailProcessed`.
-- **Web Sources (`src/ingest/sources/`)**: `parseFeed` (RSS 2.0 / Atom 1.0) discovers articles across 14 curated sources (`registry.ts`), skips existing `"ok"` URLs (`getExistingOkArticleUrls`), converts inline HTML (`htmlFragmentToMarkdown`) or fetches full HTML (`extractArticleContent`), rejects blocked/error pages and enforces word-count quality floors, and upserts via `upsertArticle`. `sourceLab.ts` (`pnpm source-lab`) probes and vets candidate feeds before promotion.
-- **Orchestration**: Runs either locally via CLI (`pnpm fetch-digests`, `pnpm fetch-sources`) or autonomously in the cloud via GitHub Actions (`.github/workflows/fetch-digests.yml`) on a twice-daily cron.
+- **Web Sources (`src/ingest/sources/`)**: `parseFeed` (RSS 2.0 / Atom 1.0) discovers articles across 25 curated sources (`registry.ts`), skips existing `"ok"` URLs (`getExistingOkArticleUrls`), converts inline HTML (`htmlFragmentToMarkdown`) or fetches full HTML (`extractArticleContent`), rejects blocked/error pages and enforces word-count quality floors, and upserts via `upsertArticle`. `sourceLab.ts` (`pnpm source-lab`) probes and vets candidate feeds before promotion.
+- **Orchestration**: Runs either locally via CLI (`pnpm fetch-digests`, `pnpm fetch-sources`) or autonomously in the cloud via GitHub Actions (`.github/workflows/fetch-digests.yml`) on a 3x-daily cron (05:23, 11:23, and 17:23 UTC).
 - **Concurrency & Politeness**: Both pipelines process candidate articles with bounded worker concurrency (`ARTICLE_FETCH_CONCURRENCY`) and per-worker politeness delays (`ARTICLE_FETCH_DELAY_MS`).
 - **Resilience**: Paywalled Medium fetches automatically fall back to configured Freedium mirrors. New Medium UI chrome leaks surface as soft warnings in `errorSummary` via `detectResidualChromeMarkers()`. Web source failures are isolated per source so one dead feed never blocks the run.
 
@@ -32,8 +32,8 @@
 | Term | Meaning in Daybreak |
 | :--- | :--- |
 | **Digest Email** | A Medium Daily Digest email fetched via IMAP (`noreply@medium.com`) containing ~10–15 curated article links. |
-| **Canonical URL** | The stripped Medium article URL (`normalizeUrl`) used as the unique deduplication key in `articles.url`. |
+| **Canonical URL** | The stripped canonical article URL (`normalizeUrl`) used as the unique deduplication key in `articles.url`. |
 | **Chrome Leakage** | Residual Medium or Freedium UI boilerplate (follow links, clap counters, image zoom prompts, member-only banners) stripped by `cleanArticleMarkdown`. |
 | **Fetched Via** | Which source succeeded for an article body: `"direct"`, `"freedium"`, `"freedium-mirror"`, or `"failed"`. |
-| **Fetch Status** | Lifecycle state of an article row: `"pending"`, `"fetched"`, `"partial"`, or `"failed"`. |
+| **Fetch Status** | Lifecycle state of an article row: `"pending"`, `"fetched"`, `"ok"` (cleanly ingested web-source rows), `"partial"`, or `"failed"`. |
 | **Wordmark** | The lowercase `daybreak` brand label rendered in `Geist Mono` (`font-mono`) in the sidebar header. |
