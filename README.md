@@ -1,6 +1,6 @@
 # Daybreak (`medium-reader`)
 
-Daybreak is a calm, dense, type-driven private reader for Medium Daily Digest emails. It ingests digest emails via Gmail IMAP, extracts and cleans full article content into clean Markdown, stores records in a persistent SQLite database (local file or Turso cloud), and serves a quiet reading interface designed for long-form reading without noise or distraction.
+Daybreak is a calm, dense, type-driven private reader for curated web essays and Medium Daily Digest emails. It ingests 25 vetted RSS/Atom feeds plus Gmail IMAP digests, extracts and cleans full article content into clean Markdown, stores records in a persistent SQLite database (local file or Turso cloud), and serves a quiet reading interface designed for long-form reading without noise or distraction.
 
 ---
 
@@ -25,6 +25,7 @@ Daybreak is a calm, dense, type-driven private reader for Medium Daily Digest em
 
 ## Core Capabilities
 
+- **Curated Web Sources & Source Lab**: Ingests 25 vetted RSS/Atom essay, science, and engineering feeds via `pnpm fetch-sources` (`inline` and `fetch` modes with quality and block guards), paired with `pnpm source-lab` to auto-discover feeds and verify extraction quality before promotion.
 - **Automatic IMAP Digest Ingestion**: Searches for Medium Daily Digest emails from Gmail using `ImapflowClient` with configurable lookback windows.
 - **Resilient Multi-Source Extraction**: Attempts direct Medium retrieval, falling back gracefully to configured Freedium mirror endpoints for member-only/paywalled stories.
 - **Concurrent Politeness**: Bounded worker concurrency (`ARTICLE_FETCH_CONCURRENCY=3`) with per-worker delays to balance fast ingestion with upstream rate limits.
@@ -99,7 +100,7 @@ Daybreak is a calm, dense, type-driven private reader for Medium Daily Digest em
      ```powershell
      .\scripts\set-gh-secrets.ps1
      ```
-   - The workflow `.github/workflows/fetch-digests.yml` runs automatically at 05:23, 11:23, and 17:23 UTC.
+   - The workflow `.github/workflows/fetch-digests.yml` runs both `pnpm fetch-digests` and `pnpm fetch-sources` automatically at 05:23, 11:23, and 17:23 UTC.
    - Trigger a manual test run anytime:
      ```bash
      gh workflow run fetch-digests.yml
@@ -120,7 +121,7 @@ Daybreak is a calm, dense, type-driven private reader for Medium Daily Digest em
 | `pnpm check` | Runs lint, typecheck, and unit test suites sequentially. | Read-only verification pipeline. |
 | `.\scripts\verify.ps1` | Full verification gate: repository hygiene, secret checks, lint, typecheck, and tests. | Read-only test & hygiene check. |
 | `pnpm fetch-digests` | Connects to Gmail via IMAP, parses new digest emails, and stores articles in SQLite. | Idempotent upsert of articles and run logs. |
-| `pnpm fetch-sources` | Fetches articles from 14 curated RSS/Atom web sources (`--dry-run`, `--source=id1,id2`). | Idempotent upsert; `--dry-run` is read-only. |
+| `pnpm fetch-sources` | Fetches articles from 25 curated RSS/Atom web sources (`--dry-run`, `--source=id1,id2`). | Idempotent upsert; `--dry-run` is read-only. |
 | `pnpm source-lab` | Probes and evaluates candidate or active RSS/Atom feeds (`--bench`, `--active`, `--url=<url>`, `--json`). | Read-only live source probe. |
 | `pnpm inspect-db` | Displays database statistics, counts by fetch status, and recent additions. | Read-only query against SQLite / Turso. |
 | `pnpm purge-old-articles` | Removes articles older than 90 days (`--confirm` required to execute). | Safe dry-run by default. |
